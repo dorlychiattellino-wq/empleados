@@ -358,7 +358,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v01/12 19:10</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v01/12 19:25</span>
     </div>
   </header>
 
@@ -846,8 +846,13 @@
     </div>
     <div class="fila2">
       <div class="campo-form"><label>Actualizar al mes</label><input type="month" id="ipc-m1" onchange="calcIPC()"></div>
-      <div class="campo-form"><label>Si falta el IPC de algún mes</label><select id="ipc-est" onchange="calcIPC()"><option value="ult">Estimar con el último IPC publicado</option><option value="no">No estimar (solo meses publicados)</option></select></div>
+      <div class="campo-form"><label>Qué IPC aplicar</label><select id="ipc-crit" onchange="calcIPC()"><option value="ant">El del mes anterior (el último publicado al liquidar)</option><option value="mismo">El del mismo mes (se conoce recién al mes siguiente)</option></select></div>
     </div>
+    <div class="fila2">
+      <div class="campo-form"><label>Redondeo</label><select id="ipc-red" onchange="calcIPC()"><option value="0">Sin redondear (valor exacto)</option><option value="1">Al peso</option><option value="100">A $100</option><option value="1000">A $1.000</option></select></div>
+      <div class="campo-form"><label>Si falta el IPC de algún mes</label><select id="ipc-est" onchange="calcIPC()"><option value="no">No estimar (avisar y esperar al INDEC)</option><option value="ult">Estimar con el último IPC publicado</option></select></div>
+    </div>
+    <div class="sub" style="font-size:12px;margin:-4px 0 10px">Con "el del mes anterior": el jornal de diciembre = valor de noviembre × IPC de noviembre (que el INDEC publica entre el 12 y el 14 de diciembre). Así, al liquidar a fin de mes, el índice ya está publicado.</div>
     <div id="ipc-res" class="tarjeta" style="background:#f0f6ee;border-color:var(--campo-claro)"><span class="sub">Cargando índices…</span></div>
     <div class="fila2" style="margin-top:10px">
       <button class="btn jor" id="ipc-usar" style="display:none" onclick="usarIPCenJornal()">Usar este valor en el jornal</button>
@@ -1676,15 +1681,17 @@ function abrirModalIPC(desdeJornal){
 function calcIPC(){
   ipcResultado=null;
   const base=parseFloat($('ipc-base').value)||0, m0=$('ipc-m0').value, m1=$('ipc-m1').value, est=$('ipc-est').value==='ult';
+  const crit=$('ipc-crit').value, red=parseFloat($('ipc-red').value)||0;
   const out=$('ipc-res');
   if(!ipcData||!ipcData.length){out.innerHTML='<span class="sub">Cargando índices…</span>';return;}
   if(!base||!m0||!m1){out.innerHTML='<span class="sub">Completá el importe base y los dos meses.</span>';return;}
   const ultimo=ipcData[ipcData.length-1], ultMes=ultimo.fecha.slice(0,7);
   const inv=m1<m0, a=inv?m1:m0, b=inv?m0:m1;
-  const meses=[]; let factor=1, cur=a;
+  const meses=[]; let factor=1;
   const sig=m=>{let [y,mm]=m.split('-').map(Number); mm++; if(mm>12){mm=1;y++;} return y+'-'+('0'+mm).slice(-2);};
-  cur=sig(a);
-  while(cur<=b){
+  const ant=m=>{let [y,mm]=m.split('-').map(Number); mm--; if(mm<1){mm=12;y--;} return y+'-'+('0'+mm).slice(-2);};
+  let cur=crit==='ant'?a:sig(a); const fin=crit==='ant'?ant(b):b;
+  while(cur<=fin){
     const x=ipcData.find(i=>i.fecha.slice(0,7)===cur);
     if(x){meses.push({mes:cur,v:x.valor,est:false});factor*=(1+x.valor/100);}
     else if(est){meses.push({mes:cur,v:ultimo.valor,est:true});factor*=(1+ultimo.valor/100);}
@@ -1692,27 +1699,31 @@ function calcIPC(){
     cur=sig(cur);
   }
   if(inv)factor=1/factor;
-  const res=base*factor, redondo=Math.round(res/100)*100, acum=(factor-1)*100;
-  const estimados=meses.filter(x=>x.est).length;
-  ipcResultado={valor:redondo,exacto:res,m1};
+  const res=base*factor, redondo=red?Math.round(res/red)*red:Math.round(res*100)/100, acum=(factor-1)*100;
+  const estimados=meses.filter(x=>x.est).length, faltan=meses.filter(x=>x.v==null).length;
+  ipcResultado={valor:redondo,exacto:res,m1,incompleto:faltan>0};
   out.innerHTML=`
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
       <div><div style="font-size:12px;color:var(--gris);text-transform:uppercase;font-weight:700">${plata(base)} de ${nombreMes(m0)} → ${nombreMes(m1)}</div>
-        <div style="font-size:26px;font-weight:800;color:var(--campo)">${plata(redondo)}</div>
-        <div class="sub" style="font-size:12px">exacto ${plata(res)} · inflación acumulada ${num2(acum)}% · factor ×${factor.toFixed(4)}</div></div>
+        <div style="font-size:26px;font-weight:800;color:${faltan?'var(--tierra)':'var(--campo)'}">${plata(redondo)}</div>
+        <div class="sub" style="font-size:12px">${red?'exacto '+plata(res)+' · ':''}inflación acumulada ${num2(acum)}% · factor ×${factor.toFixed(4)}${meses.length?' · IPC de '+(meses.length===1?nombreMes(meses[0].mes):nombreMes(meses[0].mes)+' a '+nombreMes(meses[meses.length-1].mes)):''}</div></div>
     </div>
-    ${estimados?`<div style="margin-top:6px;font-size:12px;color:var(--tierra)">⚠ ${estimados} mes(es) sin IPC publicado todavía (último dato: ${nombreMes(ultMes)}, ${num2(ultimo.valor)}%). ${est?'Se estimaron con ese último valor; cuando el INDEC publique, volvé a calcular.':'No se incluyeron en el cálculo.'}</div>`:''}
+    ${faltan?`<div style="margin-top:6px;font-size:12px;color:var(--rojo);font-weight:700">⚠ Falta el IPC de ${meses.filter(x=>x.v==null).map(x=>nombreMes(x.mes)).join(', ')} (último publicado: ${nombreMes(ultMes)}, ${num2(ultimo.valor)}%). El INDEC lo publica entre el 12 y el 14 del mes siguiente: volvé a calcular después de esa fecha. Por ahora el valor queda igual al base.</div>`:''}
+    ${estimados&&!faltan?`<div style="margin-top:6px;font-size:12px;color:var(--tierra)">⚠ ${estimados} mes(es) sin IPC publicado todavía (último dato: ${nombreMes(ultMes)}, ${num2(ultimo.valor)}%); se estimaron con ese último valor. Cuando el INDEC publique, volvé a calcular.</div>`:''}
+    ${!meses.length?`<div style="margin-top:6px;font-size:12px;color:var(--gris)">No hay meses de IPC para aplicar entre esos dos meses con este criterio.</div>`:''}
     <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--campo)">Ver inflación mensual usada (${meses.length} meses)</summary>
       <table class="ipc-tabla" style="width:100%;border-collapse:collapse;margin-top:6px">${meses.map(x=>`<tr><td>${nombreMes(x.mes)}</td><td style="text-align:right">${x.v==null?'—':num2(x.v)+'%'}${x.est?' <span class="sub">(estimado)</span>':''}</td></tr>`).join('')}</table>
     </details>`;
 }
 function usarIPCenJornal(){
   if(!ipcResultado){toast('Primero completá el cálculo');return;}
-  $('jo-precio').value=ipcResultado.valor; $('jo-precio-ayuda').textContent='Valor actualizado por IPC a '+nombreMes(ipcResultado.m1)+' (redondeado a $100).';
+  if(ipcResultado.incompleto&&!confirm('Falta el IPC de algún mes, así que este valor todavía no está actualizado. ¿Usarlo igual?'))return;
+  $('jo-precio').value=ipcResultado.valor; $('jo-precio-ayuda').textContent='Valor actualizado por IPC a '+nombreMes(ipcResultado.m1)+'.';
   joPreview(); cerrar('modal-ipc');
 }
 function guardarRefJornal(){
   if(!ipcResultado){toast('Primero completá el cálculo');return;}
+  if(ipcResultado.incompleto&&!confirm('Falta el IPC de algún mes, así que este valor todavía no está actualizado. ¿Guardarlo igual?'))return;
   const m=ipcResultado.m1;
   guardar('jornalRef/'+m,{precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()},'Valor de referencia guardado para '+nombreMes(m));
   jornalRef[m]={precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()};

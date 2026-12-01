@@ -202,6 +202,19 @@
     .item-gan .monto-gan{flex:1}
   }
   .et-gan{background:#e7f0fa;color:#1c4c7c}
+  .et-jor{background:#efe8f7;color:#4e3a7a}
+  .btn.jor{background:#5b4a8a}
+  .registro.jornal{border-left-color:#7a62b5}
+  .cal-jor{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+  .cal-jor .dow{font-size:11px;font-weight:700;color:var(--gris);text-align:center;text-transform:uppercase}
+  .cal-jor .dia{border:1.5px solid var(--gris-cl);border-radius:8px;padding:6px 2px;text-align:center;font-size:13px;cursor:pointer;background:#fff;user-select:none;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+  .cal-jor .dia small{font-size:9.5px;color:var(--gris)}
+  .cal-jor .dia.fin{background:#faf8f3}
+  .cal-jor .dia.on{background:var(--campo);border-color:var(--campo);color:#fff}
+  .cal-jor .dia.on small{color:#e3f0e3}
+  .cal-jor .dia.medio{background:#cfe3cf;border-color:var(--campo);color:#1a2e1a}
+  .cal-jor .dia.vacio{border:0;background:transparent;cursor:default}
+  .ipc-tabla td{padding:4px 6px;font-size:12.5px;border-bottom:1px solid var(--gris-cl)}
   .et-ajuste{background:#efe6f7;color:#5b3d8a}
   .registro.ajuste{border-left-color:#8a63b8}
   /* ---------- LOTES Y LABORES ---------- */
@@ -239,6 +252,7 @@
   .kpis3{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:14px}
   @media(max-width:560px){.kpis3{grid-template-columns:1fr 1fr}.tabla-calc{min-width:560px}}
   .registro.gan{border-left-color:#3f7cb4}
+  .registro.jornal{border-left-color:#7a62b5}
 
   /* ---------- AUTOCOMPLETE ---------- */
   .autobox{position:relative}
@@ -344,12 +358,12 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v20/11 18:45</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v01/12 19:10</span>
     </div>
   </header>
 
   <nav class="principal">
-    <button class="activo" data-vista="labores" onclick="irVista('labores',this)">🚜 Labores</button>
+    <button class="activo" data-vista="labores" onclick="irVista('labores',this)">🚜 Labores / Servicios</button>
     <button data-vista="pagos" onclick="irVista('pagos',this)">💵 Pagos</button>
     <button data-vista="cuentas" onclick="irVista('cuentas',this)">👥 Por trabajador</button>
     <button data-vista="dashboard" onclick="irVista('dashboard',this)">📊 Resumen</button>
@@ -395,11 +409,15 @@
 
     <!-- ====== VISTA LABORES ====== -->
     <section class="vista activa" id="v-labores">
-      <h2 class="sec">Trabajos agrícolas</h2>
-      <p class="sub">Cargá una labor y el importe se reparte solo entre los trabajadores según su porcentaje.</p>
+      <h2 class="sec">Labores y servicios</h2>
+      <p class="sub">Labores agrícolas (se reparten por porcentaje), servicios ganaderos por contrato mensual y jornales por día trabajado.</p>
       <button class="btn" onclick="abrirModalLabor()">+ Cargar labor</button>
       <div style="height:9px"></div>
       <button class="btn sec" onclick="abrirModalGan()">🐄 + Cargar servicio ganadero</button>
+      <div style="height:9px"></div>
+      <button class="btn jor" onclick="abrirModalJornal()">📅 + Cargar jornales (por día trabajado)</button>
+      <div style="height:9px"></div>
+      <button class="btn linea" onclick="abrirModalIPC()">📈 Calculadora de inflación (IPC INDEC) — valor del jornal</button>
 
       <details class="filtros" style="margin-top:14px">
         <summary>🔍 Filtros</summary>
@@ -780,6 +798,66 @@
 </div>
 
 <!-- ===== MODAL SERVICIO GANADERO ===== -->
+<div class="modal-bg" id="modal-jornal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modal-jornal-titulo">Nuevos jornales</h3>
+      <button class="modal-cerrar" onclick="cerrar('modal-jornal')">×</button>
+    </div>
+    <input type="hidden" id="jo-id">
+    <div class="fila2">
+      <div class="campo-form"><label>Mes</label><input type="month" id="jo-mes" onchange="joMesCambio()"></div>
+      <div class="campo-form"><label>Trabajador</label><select id="jo-emp" onchange="joSugerirPrecio()"></select></div>
+    </div>
+    <div class="fila2">
+      <div class="campo-form"><label>$ por día</label><input type="number" id="jo-precio" step="0.01" placeholder="0" oninput="joPreview()"></div>
+      <div class="campo-form"><label>&nbsp;</label><button class="btn peq linea" style="margin:0" onclick="abrirModalIPC(true)">📈 Calcular por IPC</button></div>
+    </div>
+    <div class="sub" id="jo-precio-ayuda" style="font-size:12px;margin:-6px 0 10px"></div>
+    <div class="campo-form">
+      <label>Días trabajados <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· tocá un día: 1 toque = día completo, 2 toques = medio día, 3 = lo sacás</span></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+        <button class="btn peq linea" style="width:auto;margin:0;padding:5px 10px" onclick="joMarcar('lv')">Lun a Vie</button>
+        <button class="btn peq linea" style="width:auto;margin:0;padding:5px 10px" onclick="joMarcar('ls')">Lun a Sáb</button>
+        <button class="btn peq gris" style="width:auto;margin:0;padding:5px 10px" onclick="joMarcar('no')">Ninguno</button>
+      </div>
+      <div class="cal-jor" id="jo-cal"></div>
+    </div>
+    <div class="tarjeta" style="background:#f3eefa;border-color:#c9bde6">
+      <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase">Total del mes</div>
+      <div id="jo-preview" style="margin-top:6px;font-size:14px"></div>
+    </div>
+    <div class="campo-form"><label>Observaciones</label><textarea id="jo-obs" placeholder="Opcional"></textarea></div>
+    <button class="btn jor" onclick="guardarJornal()">Guardar jornales</button>
+    <button class="btn-cancelar" onclick="cerrar('modal-jornal')">Cancelar</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-ipc">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>📈 Calculadora de inflación (IPC INDEC)</h3>
+      <button class="modal-cerrar" onclick="cerrar('modal-ipc')">×</button>
+    </div>
+    <p class="sub" style="margin-top:0">Actualiza un importe (por ejemplo el <b>$ por día</b> del jornal) con la inflación mensual del INDEC entre dos meses. Los datos se bajan de internet (api.argentinadatos.com).</p>
+    <div class="fila2">
+      <div class="campo-form"><label>Importe base ($)</label><input type="number" id="ipc-base" step="0.01" placeholder="Ej: 45000" oninput="calcIPC()"></div>
+      <div class="campo-form"><label>Mes del importe base</label><input type="month" id="ipc-m0" onchange="calcIPC()"></div>
+    </div>
+    <div class="fila2">
+      <div class="campo-form"><label>Actualizar al mes</label><input type="month" id="ipc-m1" onchange="calcIPC()"></div>
+      <div class="campo-form"><label>Si falta el IPC de algún mes</label><select id="ipc-est" onchange="calcIPC()"><option value="ult">Estimar con el último IPC publicado</option><option value="no">No estimar (solo meses publicados)</option></select></div>
+    </div>
+    <div id="ipc-res" class="tarjeta" style="background:#f0f6ee;border-color:var(--campo-claro)"><span class="sub">Cargando índices…</span></div>
+    <div class="fila2" style="margin-top:10px">
+      <button class="btn jor" id="ipc-usar" style="display:none" onclick="usarIPCenJornal()">Usar este valor en el jornal</button>
+      <button class="btn linea" onclick="guardarRefJornal()">💾 Guardar como valor de referencia del mes</button>
+    </div>
+    <div id="ipc-refs" style="margin-top:12px"></div>
+    <button class="btn-cancelar" onclick="cerrar('modal-ipc')">Cerrar</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-gan">
   <div class="modal">
     <div class="modal-head">
@@ -1048,7 +1126,7 @@
 <script>
 /* =================== ESTADO =================== */
 let db=null, firebaseOK=false;
-let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={};
+let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={};
 let lotes={}, preciosLab={}, gasoil={}, cobros={}, tiposLabor={}, propioPrecios={};
 let cargadoLt={lotes:false,precios:false,tipos:false,labores:false,cobros:false}, migracionLtHecha=false;
 let ltPlanilla='__todas__', ltSub='registros', ltMostrar=120;
@@ -1123,6 +1201,8 @@ function escucharDatos(){
   db.ref('pagos').on('value',s=>{pagos=s.val()||{};render();mostrar();});
   db.ref('labores').on('value',s=>{labores=s.val()||{};cargadoLt.labores=true;render();mostrar();chequearMigracionLt();});
   db.ref('ganaderos').on('value',s=>{ganaderos=s.val()||{};render();mostrar();});
+  db.ref('jornales').on('value',s=>{jornales=s.val()||{};render();});
+  db.ref('jornalRef').on('value',s=>{jornalRef=s.val()||{};});
   db.ref('ajustes').on('value',s=>{ajustes=s.val()||{};render();});
   db.ref('lotes').on('value',s=>{lotes=s.val()||{};cargadoLt.lotes=true;render();chequearMigracionLt();});
   db.ref('preciosLab').on('value',s=>{preciosLab=s.val()||{};cargadoLt.precios=true;render();chequearMigracionLt();});
@@ -1493,6 +1573,159 @@ function guardarGan(){
 }
 function borrarGan(id){if(confirm('¿Eliminar este servicio ganadero?')){borrarRegistro('ganaderos/'+id,'Servicio ganadero eliminado');}}
 
+/* =================== JORNALES (por día trabajado) =================== */
+let joDias={}; // 'YYYY-MM-DD' -> 1 (día) | 0.5 (medio día)
+function abrirModalJornal(id){
+  $('jo-id').value=id||'';
+  llenarSelectEmpleados($('jo-emp'),false);
+  const j=id?jornales[id]:null;
+  if(j){
+    $('modal-jornal-titulo').textContent='Editar jornales';
+    $('jo-mes').value=j.mes; $('jo-emp').value=j.emp; $('jo-precio').value=j.precioDia||''; $('jo-obs').value=j.obs||'';
+    joDias=Object.assign({},j.dias||{});
+    $('jo-precio-ayuda').textContent='';
+  }else{
+    $('modal-jornal-titulo').textContent='Nuevos jornales';
+    $('jo-mes').value=mesActual(); $('jo-obs').value=''; $('jo-precio').value=''; joDias={};
+    joSugerirPrecio();
+  }
+  renderCalJornal(); joPreview();
+  abrir('modal-jornal');
+}
+function joMesCambio(){ joDias={}; renderCalJornal(); if(!$('jo-id').value)joSugerirPrecio(); joPreview(); }
+function precioJornalSugerido(mes,emp){
+  // 1) valor de referencia del mes (calculadora IPC)  2) último jornal cargado de ese trabajador  3) último jornal de cualquiera
+  if(jornalRef[mes]&&jornalRef[mes].precio)return {precio:jornalRef[mes].precio,origen:'valor de referencia de '+nombreMes(mes)};
+  const mios=Object.values(jornales).filter(j=>j.emp===emp&&j.precioDia).sort((a,b)=>(b.mes||'').localeCompare(a.mes||''));
+  if(mios.length)return {precio:mios[0].precioDia,origen:'último jornal de este trabajador ('+nombreMes(mios[0].mes)+')'};
+  const refs=Object.keys(jornalRef).filter(m=>jornalRef[m].precio).sort();
+  if(refs.length)return {precio:jornalRef[refs[refs.length-1]].precio,origen:'valor de referencia de '+nombreMes(refs[refs.length-1])};
+  const todos=Object.values(jornales).filter(j=>j.precioDia).sort((a,b)=>(b.mes||'').localeCompare(a.mes||''));
+  if(todos.length)return {precio:todos[0].precioDia,origen:'último jornal cargado ('+nombreMes(todos[0].mes)+')'};
+  return null;
+}
+function joSugerirPrecio(){
+  if($('jo-id').value)return;
+  const sug=precioJornalSugerido($('jo-mes').value,$('jo-emp').value);
+  if(sug){ $('jo-precio').value=sug.precio; $('jo-precio-ayuda').textContent='Sugerido: '+plata(sug.precio)+' por día ('+sug.origen+'). Podés cambiarlo.'; }
+  else $('jo-precio-ayuda').textContent='Cargá el valor del día. Con la calculadora IPC podés actualizarlo mes a mes.';
+  joPreview();
+}
+function renderCalJornal(){
+  const mes=$('jo-mes').value, cont=$('jo-cal'); if(!mes){cont.innerHTML='';return;}
+  const [a,m]=mes.split('-').map(Number); const ult=new Date(a,m,0).getDate();
+  const primero=(new Date(a,m-1,1).getDay()+6)%7; // lunes=0
+  let h=['Lu','Ma','Mi','Ju','Vi','Sá','Do'].map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<primero;i++)h+='<div class="dia vacio"></div>';
+  for(let d=1;d<=ult;d++){
+    const f=mes+'-'+('0'+d).slice(-2), v=joDias[f]||0, dow=(primero+d-1)%7;
+    h+=`<div class="dia ${v===1?'on':(v===0.5?'medio':'')} ${dow>=5?'fin':''}" onclick="joToggle('${f}')">${d}${v===0.5?'<small>½ día</small>':(v===1?'<small>día</small>':'')}</div>`;
+  }
+  cont.innerHTML=h;
+}
+function joToggle(f){ const v=joDias[f]||0; if(v===0)joDias[f]=1; else if(v===1)joDias[f]=0.5; else delete joDias[f]; renderCalJornal(); joPreview(); }
+function joMarcar(modo){
+  const mes=$('jo-mes').value; if(!mes)return; const [a,m]=mes.split('-').map(Number); const ult=new Date(a,m,0).getDate();
+  joDias={};
+  if(modo!=='no')for(let d=1;d<=ult;d++){const dow=new Date(a,m-1,d).getDay(); if(dow===0)continue; if(dow===6&&modo==='lv')continue; joDias[mes+'-'+('0'+d).slice(-2)]=1;}
+  renderCalJornal(); joPreview();
+}
+function diasJornal(dias){return Object.values(dias||{}).reduce((a,v)=>a+(v||0),0);}
+function joPreview(){
+  const n=diasJornal(joDias), p=parseFloat($('jo-precio').value)||0;
+  const enteros=Object.values(joDias).filter(v=>v===1).length, medios=Object.values(joDias).filter(v=>v===0.5).length;
+  $('jo-preview').innerHTML=`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>Días trabajados</span><b>${num2(n)}${medios?` <span class="sub">(${enteros} completos + ${medios} medios)</span>`:''}</b></div>
+    <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Valor por día</span><b>${plata(p)}</b></div>
+    <div style="display:flex;justify-content:space-between;padding:6px 0 0;margin-top:5px;border-top:1px solid var(--gris-cl);font-size:16px"><span><b>Total a cobrar</b></span><b>${plata(n*p)}</b></div>`;
+}
+function guardarJornal(){
+  const mes=$('jo-mes').value, emp=$('jo-emp').value, precioDia=parseFloat($('jo-precio').value)||0;
+  if(!mes){toast('Elegí el mes');return;} if(!emp){toast('Elegí el trabajador');return;}
+  if(!precioDia){toast('Cargá el valor por día');return;}
+  const n=diasJornal(joDias); if(!n){toast('Tildá al menos un día trabajado');return;}
+  const id=$('jo-id').value||uid();
+  if(!$('jo-id').value){ const dup=Object.entries(jornales).find(([k,j])=>j.emp===emp&&j.mes===mes); if(dup&&!confirm('Ya hay jornales cargados para este trabajador en '+nombreMes(mes)+'. ¿Guardar otro registro igual?'))return; }
+  guardar('jornales/'+id,{mes,emp,precioDia,dias:joDias,cantDias:n,total:Math.round(n*precioDia*100)/100,obs:$('jo-obs').value.trim()},'Jornales guardados');
+  cerrar('modal-jornal');
+}
+function borrarJornal(id){if(confirm('¿Eliminar estos jornales?')){borrarRegistro('jornales/'+id,'Jornales eliminados');}}
+function detJornal(j){
+  const ds=Object.keys(j.dias||{}).sort(); if(!ds.length)return '';
+  return ds.map(f=>{const d=parseInt(f.slice(8),10);return (j.dias[f]===0.5?d+'½':d);}).join(', ');
+}
+
+/* ---- calculadora IPC para el jornal ---- */
+let ipcDesdeJornal=false, ipcResultado=null;
+function abrirModalIPC(desdeJornal){
+  ipcDesdeJornal=!!desdeJornal;
+  $('ipc-usar').style.display=desdeJornal?'':'none';
+  const mesDest=desdeJornal?($('jo-mes').value||mesActual()):mesActual();
+  $('ipc-m1').value=mesDest;
+  // base: último valor de referencia o último jornal anterior al mes destino
+  let base=null;
+  const refs=Object.keys(jornalRef).filter(m=>jornalRef[m].precio&&m<mesDest).sort();
+  if(refs.length)base={precio:jornalRef[refs[refs.length-1]].precio,mes:refs[refs.length-1]};
+  else{ const js=Object.values(jornales).filter(j=>j.precioDia&&j.mes<mesDest).sort((a,b)=>b.mes.localeCompare(a.mes)); if(js.length)base={precio:js[0].precioDia,mes:js[0].mes}; }
+  if(desdeJornal&&parseFloat($('jo-precio').value)&&!base)base={precio:parseFloat($('jo-precio').value),mes:mesDest};
+  $('ipc-base').value=base?base.precio:''; $('ipc-m0').value=base?base.mes:mesDest;
+  renderRefsJornal();
+  abrir('modal-ipc');
+  $('ipc-res').innerHTML='<span class="sub">Cargando índices del INDEC…</span>';
+  cargarIndices().then(calcIPC).catch(()=>{$('ipc-res').innerHTML='<span style="color:var(--rojo)">No se pudieron bajar los índices. Revisá la conexión a internet y volvé a abrir la calculadora.</span>';});
+}
+function calcIPC(){
+  ipcResultado=null;
+  const base=parseFloat($('ipc-base').value)||0, m0=$('ipc-m0').value, m1=$('ipc-m1').value, est=$('ipc-est').value==='ult';
+  const out=$('ipc-res');
+  if(!ipcData||!ipcData.length){out.innerHTML='<span class="sub">Cargando índices…</span>';return;}
+  if(!base||!m0||!m1){out.innerHTML='<span class="sub">Completá el importe base y los dos meses.</span>';return;}
+  const ultimo=ipcData[ipcData.length-1], ultMes=ultimo.fecha.slice(0,7);
+  const inv=m1<m0, a=inv?m1:m0, b=inv?m0:m1;
+  const meses=[]; let factor=1, cur=a;
+  const sig=m=>{let [y,mm]=m.split('-').map(Number); mm++; if(mm>12){mm=1;y++;} return y+'-'+('0'+mm).slice(-2);};
+  cur=sig(a);
+  while(cur<=b){
+    const x=ipcData.find(i=>i.fecha.slice(0,7)===cur);
+    if(x){meses.push({mes:cur,v:x.valor,est:false});factor*=(1+x.valor/100);}
+    else if(est){meses.push({mes:cur,v:ultimo.valor,est:true});factor*=(1+ultimo.valor/100);}
+    else meses.push({mes:cur,v:null,est:true});
+    cur=sig(cur);
+  }
+  if(inv)factor=1/factor;
+  const res=base*factor, redondo=Math.round(res/100)*100, acum=(factor-1)*100;
+  const estimados=meses.filter(x=>x.est).length;
+  ipcResultado={valor:redondo,exacto:res,m1};
+  out.innerHTML=`
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
+      <div><div style="font-size:12px;color:var(--gris);text-transform:uppercase;font-weight:700">${plata(base)} de ${nombreMes(m0)} → ${nombreMes(m1)}</div>
+        <div style="font-size:26px;font-weight:800;color:var(--campo)">${plata(redondo)}</div>
+        <div class="sub" style="font-size:12px">exacto ${plata(res)} · inflación acumulada ${num2(acum)}% · factor ×${factor.toFixed(4)}</div></div>
+    </div>
+    ${estimados?`<div style="margin-top:6px;font-size:12px;color:var(--tierra)">⚠ ${estimados} mes(es) sin IPC publicado todavía (último dato: ${nombreMes(ultMes)}, ${num2(ultimo.valor)}%). ${est?'Se estimaron con ese último valor; cuando el INDEC publique, volvé a calcular.':'No se incluyeron en el cálculo.'}</div>`:''}
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--campo)">Ver inflación mensual usada (${meses.length} meses)</summary>
+      <table class="ipc-tabla" style="width:100%;border-collapse:collapse;margin-top:6px">${meses.map(x=>`<tr><td>${nombreMes(x.mes)}</td><td style="text-align:right">${x.v==null?'—':num2(x.v)+'%'}${x.est?' <span class="sub">(estimado)</span>':''}</td></tr>`).join('')}</table>
+    </details>`;
+}
+function usarIPCenJornal(){
+  if(!ipcResultado){toast('Primero completá el cálculo');return;}
+  $('jo-precio').value=ipcResultado.valor; $('jo-precio-ayuda').textContent='Valor actualizado por IPC a '+nombreMes(ipcResultado.m1)+' (redondeado a $100).';
+  joPreview(); cerrar('modal-ipc');
+}
+function guardarRefJornal(){
+  if(!ipcResultado){toast('Primero completá el cálculo');return;}
+  const m=ipcResultado.m1;
+  guardar('jornalRef/'+m,{precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()},'Valor de referencia guardado para '+nombreMes(m));
+  jornalRef[m]={precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()};
+  renderRefsJornal();
+}
+function borrarRefJornal(m){ if(confirm('¿Quitar el valor de referencia de '+nombreMes(m)+'?')){borrarRegistro('jornalRef/'+m,'Valor quitado'); delete jornalRef[m]; renderRefsJornal();} }
+function renderRefsJornal(){
+  const cont=$('ipc-refs'); const ms=Object.keys(jornalRef).filter(m=>jornalRef[m]&&jornalRef[m].precio).sort().reverse();
+  if(!ms.length){cont.innerHTML='<div class="sub" style="font-size:12px">Todavía no guardaste valores de referencia. Al guardar uno, queda como $ por día sugerido para ese mes al cargar jornales.</div>';return;}
+  cont.innerHTML=`<div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">Valores de referencia del jornal (por mes)</div>
+    <table class="ipc-tabla" style="width:100%;border-collapse:collapse">${ms.map(m=>{const r=jornalRef[m];return `<tr><td><b>${nombreMes(m)}</b></td><td style="text-align:right"><b>${plata(r.precio)}</b>/día</td><td class="sub" style="font-size:11px">${r.mesBase&&r.mesBase!==m?'desde '+plata(r.base)+' de '+nombreMes(r.mesBase):''}</td><td style="text-align:right"><button class="icono-btn" onclick="borrarRefJornal('${m}')" title="Quitar">🗑️</button></td></tr>`;}).join('')}</table>`;
+}
+
 /* =================== AUTOCOMPLETE =================== */
 function capitalizar(s){ s=(s||'').trim(); return s? s.charAt(0).toUpperCase()+s.slice(1) : s; }
 /* "CUADRADO ENRIQUE" → "Cuadrado Enrique" (respeta números romanos y siglas con punto) */
@@ -1674,6 +1907,14 @@ function renderDashboard(){
     porEmp[g.emp]=porEmp[g.emp]||{gana:0,paga:0};
     porEmp[g.emp].gana+=t;
   });
+  // jornales por día: también es lo que le corresponde al trabajador
+  let totalJornal=0;
+  Object.values(jornales).forEach(j=>{
+    if(!pasaFecha((j.mes||'')+'-15'))return;
+    if(femp && j.emp!==femp)return;
+    const t=j.total||0; totalJornal+=t; correspondeEmp+=t; if(femp)facturacion+=t;
+    porEmp[j.emp]=porEmp[j.emp]||{gana:0,paga:0}; porEmp[j.emp].gana+=t;
+  });
   // ajustes (bonificaciones / descuentos)
   Object.values(ajustes).forEach(a=>{
     if(!pasaFecha(a.fecha))return;
@@ -1751,6 +1992,10 @@ function renderDashboard(){
       txt:`Llevás ${plata(instrum)} en instrumentos personales, un costo no salarial. Seguilo aparte al medir el costo real de cada trabajador.`});
   }
 
+  if(totalJornal>0){
+    sug.push({t:'',ico:'📅',titulo:'Jornales por día',
+      txt:`Los jornales suman <b>${plata(totalJornal)}</b> en el período. Actualizá el valor del día con la calculadora IPC para no quedarte atrás de la inflación.`});
+  }
   if(totalGanadero>0){
     sug.push({t:'',ico:'🐄',titulo:'Contratos ganaderos',
       txt:`Las liquidaciones ganaderas suman <b>${plata(totalGanadero)}</b> en el período. Es un costo fijo mensual: tenelo presente al planificar la caja, porque no depende de las hectáreas trabajadas.`});
@@ -1815,7 +2060,29 @@ function renderLabores(){
     return true;
   }).sort((a,b)=>(b[1].mes||'').localeCompare(a[1].mes||''));
 
-  if(!arr.length&&!gans.length){cont.innerHTML=vacio('🚜','No hay labores cargadas');return;}
+  let jors=Object.entries(jornales).filter(([id,j])=>{
+    if(!entreFechas((j.mes||'')+'-15',d,h))return false;
+    if(act)return false;
+    if(emp&&j.emp!==emp)return false;
+    if(txt&&!('jornal jornales por dia '+(j.obs||'')+' '+((empleados[j.emp]||{}).nombre||'')).toLowerCase().includes(txt))return false;
+    return true;
+  }).sort((a,b)=>(b[1].mes||'').localeCompare(a[1].mes||''));
+  const htmlJor=jors.map(([id,j])=>{
+    const e=empleados[j.emp];
+    return `<div class="registro jornal">
+      <div class="reg-info">
+        <div class="reg-top"><span class="etiqueta et-jor">Jornal</span><span class="reg-titulo">${nombreMes(j.mes)}</span></div>
+        <div class="reg-meta">📅 ${e?e.nombre:'—'} · ${num2(j.cantDias||diasJornal(j.dias))} día(s) × ${plata(j.precioDia)}${j.obs?' · 📝 '+j.obs:''}</div>
+        <div class="reg-obs">Días: ${detJornal(j)||'—'}</div>
+        <div class="reg-acc">
+          <button class="icono-btn" onclick="abrirModalJornal('${id}')">✏️</button>
+          <button class="icono-btn" onclick="borrarJornal('${id}')">🗑️</button>
+        </div>
+      </div>
+      <div class="reg-monto">${plata(j.total||0)}</div>
+    </div>`;
+  }).join('');
+  if(!arr.length&&!gans.length&&!jors.length){cont.innerHTML=vacio('🚜','No hay labores cargadas');return;}
 
   const htmlGan=gans.map(([id,g])=>{
     const e=empleados[g.emp];
@@ -1836,8 +2103,8 @@ function renderLabores(){
     </div>`;
   }).join('');
 
-  if(!arr.length){cont.innerHTML=htmlGan;return;}
-  cont.innerHTML=arr.map(([id,l])=>{
+  if(!arr.length){cont.innerHTML=htmlJor+htmlGan;return;}
+  cont.innerHTML=htmlJor+arr.map(([id,l])=>{
     const totalLabor=l.precio*l.has;
     const nombres=(l.participantes||[]).map(p=>{
       const e=empleados[p.emp];return `${e?e.nombre:'—'}: ${plata(p.importe)}`;
@@ -1971,6 +2238,7 @@ function saldoTrabajador(id){ // le corresponde (labores + ganadero + ajustes) �
   let gana=0, paga=0;
   Object.values(labores).forEach(l=>(l.participantes||[]).forEach(p=>{if(p.emp===id)gana+=(p.importe||0);}));
   Object.values(ganaderos).forEach(g=>{if(g.emp===id)gana+=(g.total||0);});
+  Object.values(jornales).forEach(j=>{if(j.emp===id)gana+=(j.total||0);});
   Object.values(ajustes).forEach(a=>{if(a.emp===id)gana+=(a.monto||0)*(a.signo===-1?-1:1);});
   Object.values(pagos).forEach(p=>{if(p.emp===id)paga+=(p.monto||0);});
   return {gana,paga,saldo:gana-paga};
@@ -3081,6 +3349,13 @@ function armarHTMLResumen(per){
       gana+=(g.total||0);
     }
   });
+  Object.values(jornales).forEach(j=>{
+    if(filtroEmp==='__todos__'||j.emp===filtroEmp){
+      regs.push({tipo:'jornal',fecha:(j.mes||'')+'-28',emp:j.emp,
+        titulo:'Jornales — '+nombreMes(j.mes),detalle:`${num2(j.cantDias||diasJornal(j.dias))} día(s) × ${plata(j.precioDia)} · días ${detJornal(j)}`,monto:j.total||0});
+      gana+=(j.total||0);
+    }
+  });
   Object.values(ajustes).forEach(a=>{
     if(filtroEmp==='__todos__'||a.emp===filtroEmp){
       const s=a.signo===-1?-1:1;
@@ -3102,9 +3377,9 @@ function armarHTMLResumen(per){
 
   const filas=regs.map(r=>{
     const e=empleados[r.emp];
-    const esGan=r.tipo==='gan', esAj=r.tipo==='ajuste';
+    const esGan=r.tipo==='gan'||r.tipo==='jornal', esAj=r.tipo==='ajuste';
     const entra=esAj?(r.monto>=0):(r.tipo==='labor'||esGan);
-    const tipoTxt=esAj?'Ajuste':(esGan?'Ganadero':(entra?'Labor':'Pago'));
+    const tipoTxt=esAj?'Ajuste':(r.tipo==='jornal'?'Jornal':(esGan?'Ganadero':(entra?'Labor':'Pago')));
     const fechaTxt=esGan?nombreMes((r.fecha||'').slice(0,7)):fechaLinda(r.fecha);
     return `<tr>
       <td>${fechaTxt}</td>
@@ -3176,6 +3451,9 @@ function armarHTMLPeriodo(per){
   Object.values(ganaderos).forEach(g=>{ if(g.emp!==emp)return; const f=(g.mes||'')+'-28';
     if(enPer(f))(g.items||[]).forEach(i=>items.push({fecha:f,orden:f,concepto:i.desc,det:'Servicio ganadero · '+nombreMes(g.mes),signo:i.signo===-1?-1:1,monto:i.monto||0}));
     else if(antes(f))antGana+=g.total||0; });
+  Object.values(jornales).forEach(j=>{ if(j.emp!==emp)return; const f=(j.mes||'')+'-28';
+    if(enPer(f))items.push({fecha:f,orden:f,concepto:`Jornales · ${num2(j.cantDias||diasJornal(j.dias))} día(s) × ${plata(j.precioDia)}`,det:'Días trabajados de '+nombreMes(j.mes)+': '+detJornal(j),signo:1,monto:j.total||0});
+    else if(antes(f))antGana+=j.total||0; });
   Object.values(ajustes).forEach(a=>{ if(a.emp!==emp)return; const sg=a.signo===-1?-1:1;
     if(enPer(a.fecha))items.push({fecha:a.fecha,orden:a.fecha,concepto:a.concepto||'Ajuste',det:`${fechaLinda(a.fecha)}${a.obs?' · '+a.obs:''}`,signo:sg,monto:a.monto||0});
     else if(antes(a.fecha))antGana+=(a.monto||0)*sg; });
@@ -3453,6 +3731,7 @@ function abrirModalPeriodo(){
     ...Object.values(labores).filter(l=>(l.participantes||[]).some(p=>p.emp===empSeleccionado)).map(l=>(l.fecha||'').slice(0,7)),
     ...Object.values(pagos).filter(p=>p.emp===empSeleccionado).map(p=>(p.fecha||'').slice(0,7)),
     ...Object.values(ganaderos).filter(g=>g.emp===empSeleccionado).map(g=>g.mes||''),
+    ...Object.values(jornales).filter(j=>j.emp===empSeleccionado).map(j=>j.mes||''),
     ...Object.values(ajustes).filter(a=>a.emp===empSeleccionado).map(a=>(a.fecha||'').slice(0,7))
   ].filter(Boolean))].sort().reverse();
   $('pe-mes').innerHTML='<option value="">Elegir fechas a mano…</option>'+meses.map(m=>`<option value="${m}">${nombreMes(m)}</option>`).join('');
@@ -3534,6 +3813,16 @@ function renderCuenta(){
         gana+=(g.total||0);
       }
     });
+    Object.entries(jornales).forEach(([id,j])=>{
+      if(fact)return;
+      if(!entreFechas((j.mes||'')+'-15',fd,fh))return;
+      if(ftxt && !('jornal jornales '+(j.obs||'')).toLowerCase().includes(ftxt))return;
+      if(filtroEmp==='__todos__'||j.emp===filtroEmp){
+        regs.push({tipo:'jornal',fecha:(j.mes||'')+'-28',emp:j.emp,titulo:'Jornales · '+nombreMes(j.mes),
+          meta:`${num2(j.cantDias||diasJornal(j.dias))} día(s) × ${plata(j.precioDia)} · días ${detJornal(j)}`,monto:j.total||0,id});
+        gana+=(j.total||0);
+      }
+    });
   }
   if(ftipo===''||ftipo==='ajuste'){
     Object.entries(ajustes).forEach(([id,a])=>{
@@ -3571,10 +3860,10 @@ function renderCuenta(){
   if(!regs.length){cont.innerHTML=vacio('📋','Sin movimientos para esta vista');return;}
   cont.innerHTML=regs.map(r=>{
     const e=empleados[r.emp];
-    const esGan=r.tipo==='gan', esAj=r.tipo==='ajuste';
+    const esJor=r.tipo==='jornal', esGan=r.tipo==='gan'||esJor, esAj=r.tipo==='ajuste';
     const entra=esAj?(r.monto>=0):(r.tipo==='labor'||esGan);
-    const clase=esAj?'et-ajuste':(esGan?'et-gan':(entra?'et-labor':'et-pago'));
-    const etiq=esAj?'Ajuste':(esGan?'Ganadero':(entra?'Ganó':'Pago'));
+    const clase=esAj?'et-ajuste':(esJor?'et-jor':(esGan?'et-gan':(entra?'et-labor':'et-pago')));
+    const etiq=esAj?'Ajuste':(esJor?'Jornal':(esGan?'Ganadero':(entra?'Ganó':'Pago')));
     const fechaTxt=esGan?nombreMes((r.fecha||'').slice(0,7)):fechaLinda(r.fecha);
     return `<div class="registro ${r.tipo}">
       <div class="reg-info">
@@ -3600,7 +3889,7 @@ function exportarBackup(){
     _app:'Empleados - El Mestizo',
     _version:1,
     _fecha:new Date().toISOString(),
-    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios
+    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef
   };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -3628,7 +3917,7 @@ function importarBackup(input){
       const ng=Object.keys(data.ganaderos||{}).length;
       const nlo=Object.keys(data.lotes||{}).length, npr=Object.keys(data.preciosLab||{}).length, nga=Object.keys(data.gasoil||{}).length, nco=Object.keys(data.cobros||{}).length;
       const partes=[];
-      if(ne)partes.push(`${ne} trabajadores`); if(np)partes.push(`${np} pagos`); if(nl)partes.push(`${nl} labores`); if(ng)partes.push(`${ng} servicios ganaderos`);
+      if(ne)partes.push(`${ne} trabajadores`); if(np)partes.push(`${np} pagos`); if(nl)partes.push(`${nl} labores`); if(ng)partes.push(`${ng} servicios ganaderos`); if(Object.keys(data.jornales||{}).length)partes.push(`${Object.keys(data.jornales).length} jornales`);
       if(nlo)partes.push(`${nlo} registros de lotes`); if(npr)partes.push(`${npr} precios`); if(nga)partes.push(`${nga} compras de gasoil`); if(nco)partes.push(`${nco} cobros`);
       $('restaurar-info').textContent=`El archivo contiene ${partes.join(', ')}`+(data._fecha?` (backup del ${fechaLinda(data._fecha.slice(0,10))})`:'')+'. Al reemplazar, solo se tocan las secciones que trae el archivo.';
       abrir('modal-restaurar');
@@ -3644,14 +3933,14 @@ function confirmarRestaurar(modo){
   const b=backupPendiente;
   if(modo==='reemplazar'){
     // reemplaza SOLO las colecciones presentes en el archivo (no borra las que no trae)
-    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios'].filter(c=>b[c]);
+    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef'].filter(c=>b[c]);
     Promise.all(cols.map(c=>db.ref(c).set(b[c]||{})))
       .then(()=>toast('Datos reemplazados desde el backup'))
       .catch(()=>toast('Error al restaurar'));
   }else{ // combinar: solo IDs que no existen, sin pisar lo actual
     const updates={};
     let agregados=0;
-    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios]].forEach(([col,dest])=>{
+    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef]].forEach(([col,dest])=>{
       Object.entries(b[col]||{}).forEach(([id,val])=>{
         if(!(id in dest)){updates[col+'/'+id]=val;agregados++;}
       });

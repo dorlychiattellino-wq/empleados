@@ -358,7 +358,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v01/12 19:25</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v02/12 09:20</span>
     </div>
   </header>
 
@@ -702,6 +702,7 @@
     <input type="hidden" id="emp-id">
     <div class="campo-form"><label>Nombre</label><input id="emp-nombre" placeholder="Ej: Casco"></div>
     <div class="campo-form"><label>CUIT / CUIL</label><input id="emp-cuit" placeholder="Ej: 20-12345678-3" maxlength="13"></div>
+    <div class="campo-form"><label>Observaciones</label><textarea id="emp-obs" placeholder="Opcional: teléfono, dirección, tipo de trabajo (campamento, ganadero, por día), notas…"></textarea></div>
     <div class="campo-form"><label>Porcentaje fijo (%)</label><input type="number" id="emp-pct" step="0.01" placeholder="Ej: 8" oninput="mostrarRetro()"></div>
     <div class="tarjeta" id="emp-retro" style="display:none;padding:10px 14px;background:#fff7e0;border-color:var(--trigo)">
       <label style="display:flex;gap:10px;align-items:center;font-size:14px"><input type="checkbox" id="emp-retro-on" class="fa-check" onchange="mostrarRetro()"> Aplicar el nuevo porcentaje a labores ya cargadas</label>
@@ -1292,8 +1293,8 @@ function abrirModalEmp(id){
   $('emp-id').value=id||'';
   $('emp-retro-on').checked=false;$('emp-retro-desde').value='';$('emp-retro-hasta').value='';
   if(id){const e=empleados[id];$('modal-emp-titulo').textContent='Editar trabajador';
-    $('emp-nombre').value=e.nombre;$('emp-cuit').value=e.cuit||'';$('emp-pct').value=e.pct;$('emp-estado').value=e.estado||'activo';}
-  else{$('modal-emp-titulo').textContent='Nuevo trabajador';$('emp-nombre').value='';$('emp-cuit').value='';$('emp-pct').value='';$('emp-estado').value='activo';}
+    $('emp-nombre').value=e.nombre;$('emp-cuit').value=e.cuit||'';$('emp-obs').value=e.obs||'';$('emp-pct').value=e.pct;$('emp-estado').value=e.estado||'activo';}
+  else{$('modal-emp-titulo').textContent='Nuevo trabajador';$('emp-nombre').value='';$('emp-cuit').value='';$('emp-obs').value='';$('emp-pct').value='';$('emp-estado').value='activo';}
   mostrarRetro();
   abrir('modal-emp');
 }
@@ -1313,12 +1314,12 @@ function mostrarRetro(){
 }
 function guardarEmp(){
   const nombre=$('emp-nombre').value.trim();
-  const cuit=$('emp-cuit').value.trim();
+  const cuit=$('emp-cuit').value.trim(), obs=$('emp-obs').value.trim();
   const pct=parseFloat($('emp-pct').value)||0;
   if(!nombre){toast('Poné un nombre');return;}
   const id=$('emp-id').value||uid();
   const orden=$('emp-id').value?(empleados[id].orden||Date.now()):Date.now();
-  const up={}; up['empleados/'+id]={nombre,cuit,pct,estado:$('emp-estado').value,orden};
+  const up={}; up['empleados/'+id]={nombre,cuit,obs,pct,estado:$('emp-estado').value,orden};
   let nRe=0;
   if($('emp-id').value&&$('emp-retro-on').checked&&pct!==(empleados[id].pct||0)){
     laboresDelEmp(id,$('emp-retro-desde').value,$('emp-retro-hasta').value).forEach(([lid,l])=>{
@@ -2177,6 +2178,7 @@ function renderEmpleados(){
       <div>
         <div class="emp-nombre">${e.nombre} ${ina?'<span class="emp-pct">· se fue</span>':''}</div>
         <div class="emp-pct">${e.cuit?'CUIT/CUIL: '+e.cuit:'Porcentaje fijo'}</div>
+        ${e.obs?`<div class="emp-pct" style="font-style:italic;white-space:pre-line">📝 ${e.obs}</div>`:''}
       </div>
       <div style="display:flex;align-items:center;gap:8px">
         <span class="badge-pct">${e.pct||0}%</span>

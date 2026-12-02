@@ -358,7 +358,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v02/12 09:20</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v02/12 17:35</span>
     </div>
   </header>
 
@@ -841,12 +841,14 @@
       <button class="modal-cerrar" onclick="cerrar('modal-ipc')">×</button>
     </div>
     <p class="sub" style="margin-top:0">Actualiza un importe (por ejemplo el <b>$ por día</b> del jornal) con la inflación mensual del INDEC entre dos meses. Los datos se bajan de internet (api.argentinadatos.com).</p>
+    <div class="campo-form"><label>Trabajador</label><select id="ipc-emp" onchange="ipcEmpCambio()"></select></div>
+    <div class="sub" id="ipc-emp-ayuda" style="font-size:12px;margin:-6px 0 10px"></div>
     <div class="fila2">
       <div class="campo-form"><label>Importe base ($)</label><input type="number" id="ipc-base" step="0.01" placeholder="Ej: 45000" oninput="calcIPC()"></div>
       <div class="campo-form"><label>Mes del importe base</label><input type="month" id="ipc-m0" onchange="calcIPC()"></div>
     </div>
     <div class="fila2">
-      <div class="campo-form"><label>Actualizar al mes</label><input type="month" id="ipc-m1" onchange="calcIPC()"></div>
+      <div class="campo-form"><label>Actualizar al mes</label><input type="month" id="ipc-m1" onchange="ipcEmpCambio()"></div>
       <div class="campo-form"><label>Qué IPC aplicar</label><select id="ipc-crit" onchange="calcIPC()"><option value="ant">El del mes anterior (el último publicado al liquidar)</option><option value="mismo">El del mismo mes (se conoce recién al mes siguiente)</option></select></div>
     </div>
     <div class="fila2">
@@ -1599,22 +1601,25 @@ function abrirModalJornal(id){
   abrir('modal-jornal');
 }
 function joMesCambio(){ joDias={}; renderCalJornal(); if(!$('jo-id').value)joSugerirPrecio(); joPreview(); }
+/* valores de referencia: jornalRef[emp][mes] = {precio,...}. Cada trabajador tiene su propio sueldo por día. */
+function refsDe(emp){ const r=jornalRef[emp]; if(!r||typeof r!=='object')return {}; const o={}; Object.keys(r).forEach(m=>{ if(/^\d{4}-\d{2}$/.test(m)&&r[m]&&r[m].precio)o[m]=r[m]; }); return o; }
 function precioJornalSugerido(mes,emp){
-  // 1) valor de referencia del mes (calculadora IPC)  2) último jornal cargado de ese trabajador  3) último jornal de cualquiera
-  if(jornalRef[mes]&&jornalRef[mes].precio)return {precio:jornalRef[mes].precio,origen:'valor de referencia de '+nombreMes(mes)};
+  // 1) valor de referencia de ESE trabajador para ese mes  2) último valor de referencia anterior de ese trabajador  3) último jornal cargado de ese trabajador
+  const refs=refsDe(emp);
+  if(refs[mes])return {precio:refs[mes].precio,origen:'valor de referencia de '+nombreMes(mes)};
   const mios=Object.values(jornales).filter(j=>j.emp===emp&&j.precioDia).sort((a,b)=>(b.mes||'').localeCompare(a.mes||''));
-  if(mios.length)return {precio:mios[0].precioDia,origen:'último jornal de este trabajador ('+nombreMes(mios[0].mes)+')'};
-  const refs=Object.keys(jornalRef).filter(m=>jornalRef[m].precio).sort();
-  if(refs.length)return {precio:jornalRef[refs[refs.length-1]].precio,origen:'valor de referencia de '+nombreMes(refs[refs.length-1])};
-  const todos=Object.values(jornales).filter(j=>j.precioDia).sort((a,b)=>(b.mes||'').localeCompare(a.mes||''));
-  if(todos.length)return {precio:todos[0].precioDia,origen:'último jornal cargado ('+nombreMes(todos[0].mes)+')'};
-  return null;
+  const ant=Object.keys(refs).filter(m=>m<mes).sort();
+  const cand=[];
+  if(ant.length)cand.push({mes:ant[ant.length-1],precio:refs[ant[ant.length-1]].precio,origen:'valor de referencia de '+nombreMes(ant[ant.length-1])+' (no actualizado)'});
+  if(mios.length)cand.push({mes:mios[0].mes,precio:mios[0].precioDia,origen:'último jornal de este trabajador ('+nombreMes(mios[0].mes)+')'});
+  if(cand.length){cand.sort((a,b)=>b.mes.localeCompare(a.mes)); return cand[0];}
+  return null; // sin historial propio: no se sugiere el sueldo de otro
 }
 function joSugerirPrecio(){
   if($('jo-id').value)return;
   const sug=precioJornalSugerido($('jo-mes').value,$('jo-emp').value);
   if(sug){ $('jo-precio').value=sug.precio; $('jo-precio-ayuda').textContent='Sugerido: '+plata(sug.precio)+' por día ('+sug.origen+'). Podés cambiarlo.'; }
-  else $('jo-precio-ayuda').textContent='Cargá el valor del día. Con la calculadora IPC podés actualizarlo mes a mes.';
+  else { $('jo-precio').value=''; $('jo-precio-ayuda').textContent='Este trabajador todavía no tiene sueldo por día: cargá el valor. Después, con la calculadora IPC lo actualizás mes a mes.'; }
   joPreview();
 }
 function renderCalJornal(){
@@ -1667,17 +1672,25 @@ function abrirModalIPC(desdeJornal){
   $('ipc-usar').style.display=desdeJornal?'':'none';
   const mesDest=desdeJornal?($('jo-mes').value||mesActual()):mesActual();
   $('ipc-m1').value=mesDest;
-  // base: último valor de referencia o último jornal anterior al mes destino
-  let base=null;
-  const refs=Object.keys(jornalRef).filter(m=>jornalRef[m].precio&&m<mesDest).sort();
-  if(refs.length)base={precio:jornalRef[refs[refs.length-1]].precio,mes:refs[refs.length-1]};
-  else{ const js=Object.values(jornales).filter(j=>j.precioDia&&j.mes<mesDest).sort((a,b)=>b.mes.localeCompare(a.mes)); if(js.length)base={precio:js[0].precioDia,mes:js[0].mes}; }
-  if(desdeJornal&&parseFloat($('jo-precio').value)&&!base)base={precio:parseFloat($('jo-precio').value),mes:mesDest};
-  $('ipc-base').value=base?base.precio:''; $('ipc-m0').value=base?base.mes:mesDest;
-  renderRefsJornal();
+  llenarSelectEmpleados($('ipc-emp'),false);
+  if(desdeJornal&&$('jo-emp').value)$('ipc-emp').value=$('jo-emp').value;
+  $('ipc-emp').disabled=!!desdeJornal;
+  ipcEmpCambio();
   abrir('modal-ipc');
   $('ipc-res').innerHTML='<span class="sub">Cargando índices del INDEC…</span>';
   cargarIndices().then(calcIPC).catch(()=>{$('ipc-res').innerHTML='<span style="color:var(--rojo)">No se pudieron bajar los índices. Revisá la conexión a internet y volvé a abrir la calculadora.</span>';});
+}
+function ipcEmpCambio(){
+  // base: último valor de referencia o último jornal de ESTE trabajador anterior al mes destino
+  const emp=$('ipc-emp').value, mesDest=$('ipc-m1').value||mesActual(); let base=null;
+  const refs=refsDe(emp), ks=Object.keys(refs).filter(m=>m<mesDest).sort();
+  if(ks.length)base={precio:refs[ks[ks.length-1]].precio,mes:ks[ks.length-1],origen:'valor de referencia'};
+  else{ const js=Object.values(jornales).filter(j=>j.emp===emp&&j.precioDia&&j.mes<mesDest).sort((a,b)=>b.mes.localeCompare(a.mes)); if(js.length)base={precio:js[0].precioDia,mes:js[0].mes,origen:'último jornal cargado'}; }
+  if(ipcDesdeJornal&&parseFloat($('jo-precio').value)&&!base)base={precio:parseFloat($('jo-precio').value),mes:mesDest,origen:'lo que está en el formulario'};
+  $('ipc-base').value=base?base.precio:''; $('ipc-m0').value=base?base.mes:mesDest;
+  const e=empleados[emp];
+  $('ipc-emp-ayuda').textContent=base?`Base de ${e?e.nombre:'—'}: ${plata(base.precio)} de ${nombreMes(base.mes)} (${base.origen}). Cada trabajador tiene su propio valor por día.`:`${e?e.nombre:'Este trabajador'} todavía no tiene sueldo por día cargado: escribí el importe base y su mes.`;
+  renderRefsJornal(); calcIPC();
 }
 function calcIPC(){
   ipcResultado=null;
@@ -1725,17 +1738,18 @@ function usarIPCenJornal(){
 function guardarRefJornal(){
   if(!ipcResultado){toast('Primero completá el cálculo');return;}
   if(ipcResultado.incompleto&&!confirm('Falta el IPC de algún mes, así que este valor todavía no está actualizado. ¿Guardarlo igual?'))return;
-  const m=ipcResultado.m1;
-  guardar('jornalRef/'+m,{precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()},'Valor de referencia guardado para '+nombreMes(m));
-  jornalRef[m]={precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()};
+  const m=ipcResultado.m1, emp=$('ipc-emp').value; if(!emp){toast('Elegí el trabajador');return;}
+  const obj={precio:ipcResultado.valor,base:parseFloat($('ipc-base').value)||0,mesBase:$('ipc-m0').value,fecha:hoy()};
+  guardar('jornalRef/'+emp+'/'+m,obj,'Valor de referencia guardado para '+((empleados[emp]||{}).nombre||'')+' · '+nombreMes(m));
+  jornalRef[emp]=jornalRef[emp]||{}; jornalRef[emp][m]=obj;
   renderRefsJornal();
 }
-function borrarRefJornal(m){ if(confirm('¿Quitar el valor de referencia de '+nombreMes(m)+'?')){borrarRegistro('jornalRef/'+m,'Valor quitado'); delete jornalRef[m]; renderRefsJornal();} }
+function borrarRefJornal(emp,m){ if(confirm('¿Quitar el valor de referencia de '+nombreMes(m)+'?')){borrarRegistro('jornalRef/'+emp+'/'+m,'Valor quitado'); if(jornalRef[emp])delete jornalRef[emp][m]; renderRefsJornal();} }
 function renderRefsJornal(){
-  const cont=$('ipc-refs'); const ms=Object.keys(jornalRef).filter(m=>jornalRef[m]&&jornalRef[m].precio).sort().reverse();
-  if(!ms.length){cont.innerHTML='<div class="sub" style="font-size:12px">Todavía no guardaste valores de referencia. Al guardar uno, queda como $ por día sugerido para ese mes al cargar jornales.</div>';return;}
-  cont.innerHTML=`<div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">Valores de referencia del jornal (por mes)</div>
-    <table class="ipc-tabla" style="width:100%;border-collapse:collapse">${ms.map(m=>{const r=jornalRef[m];return `<tr><td><b>${nombreMes(m)}</b></td><td style="text-align:right"><b>${plata(r.precio)}</b>/día</td><td class="sub" style="font-size:11px">${r.mesBase&&r.mesBase!==m?'desde '+plata(r.base)+' de '+nombreMes(r.mesBase):''}</td><td style="text-align:right"><button class="icono-btn" onclick="borrarRefJornal('${m}')" title="Quitar">🗑️</button></td></tr>`;}).join('')}</table>`;
+  const cont=$('ipc-refs'), emp=$('ipc-emp').value, e=empleados[emp]; const refs=refsDe(emp); const ms=Object.keys(refs).sort().reverse();
+  if(!ms.length){cont.innerHTML=`<div class="sub" style="font-size:12px">${e?e.nombre:'Este trabajador'} todavía no tiene valores de referencia. Al guardar uno, queda como $ por día sugerido para ese mes al cargar sus jornales.</div>`;return;}
+  cont.innerHTML=`<div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">Valor del jornal de ${e?e.nombre:'—'} por mes</div>
+    <table class="ipc-tabla" style="width:100%;border-collapse:collapse">${ms.map(m=>{const r=refs[m];return `<tr><td><b>${nombreMes(m)}</b></td><td style="text-align:right"><b>${plata(r.precio)}</b>/día</td><td class="sub" style="font-size:11px">${r.mesBase&&r.mesBase!==m?'desde '+plata(r.base)+' de '+nombreMes(r.mesBase):''}</td><td style="text-align:right"><button class="icono-btn" onclick="borrarRefJornal('${emp}','${m}')" title="Quitar">🗑️</button></td></tr>`;}).join('')}</table>`;
 }
 
 /* =================== AUTOCOMPLETE =================== */

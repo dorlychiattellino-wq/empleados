@@ -358,7 +358,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v02/12 17:35</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v02/12 23:05</span>
     </div>
   </header>
 
@@ -1035,7 +1035,7 @@
       <input type="hidden" id="tp-id">
       <div class="fila2">
         <div class="campo-form"><label>Nombre</label><input id="tp-nombre" placeholder="Ej: Pulverización"></div>
-        <div class="campo-form"><label>Unidad</label><select id="tp-unidad"><option value="ha">Hectáreas (ha)</option><option value="tn">Toneladas (tn)</option></select></div>
+        <div class="campo-form"><label>Unidad</label><select id="tp-unidad"><option value="ha">Hectáreas (ha)</option><option value="tn">Toneladas (tn)</option><option value="un">Unidades (un) — ej. rollos</option></select></div>
       </div>
       <div class="fila2">
         <button class="btn peq" onclick="guardarTipo()">Guardar</button>
@@ -2672,7 +2672,7 @@ function abrirModalLote(id){
 function difLote(){
   const c=parseFloat($('lo-cant').value)||0, f=$('lo-fact').value===''?null:parseFloat($('lo-fact').value)||0;
   const u=unidadLabor($('lo-labor').value);
-  $('lo-cant-lbl').textContent=`Cantidad (monitor) en ${u}`;
+  $('lo-cant-lbl').textContent=u==='un'?'Cantidad (unidades)':`Cantidad (monitor) en ${u}`;
   $('lo-dif-txt').innerHTML=f==null?'Diferencia monitor − facturar: — (se factura lo del monitor)':
     `Diferencia monitor − facturar: <b class="${(c-f)>0?'dif-mal':'dif-ok'}">${num2(c-f)} ${u}</b>`;
 }
@@ -2682,7 +2682,7 @@ function hasLote(){ return unidadLabor($('lo-labor').value)==='ha'?(parseFloat($
 function ayudaRinde(){
   const has=hasLote();
   $('lo-rinde-ayuda').textContent=has?`Cargá uno de los dos y el otro se calcula solo sobre ${num2(has)} ha. Podés corregirlo o dejarlos en blanco.`
-    :(unidadLabor($('lo-labor').value)==='ha'?'Poné la cantidad de ha para que se calcule automáticamente. Podés dejarlos en blanco.':'Esta labor se mide en tn: no se calcula automático, cargalos a mano si querés.');
+    :(unidadLabor($('lo-labor').value)==='ha'?'Poné la cantidad de ha para que se calcule automáticamente. Podés dejarlos en blanco.':'Esta labor no se mide en ha: no se calcula automático, cargalos a mano si querés.');
 }
 function rindeLote(orig){
   const has=hasLote(), kgEl=$('lo-kg'), rEl=$('lo-rinde');
@@ -2901,7 +2901,7 @@ function renderPrecios(){
 }
 function ajustarPrecioForm(){
   const l=$('pr-labor').value;
-  $('pr-importe-lbl').textContent=`Importe ($ por ${unidadLabor(l)})`;
+  const uu=unidadLabor(l); $('pr-importe-lbl').textContent=uu==='un'?'Importe ($ por unidad)':`Importe ($ por ${uu})`;
   $('pr-rinde-box').style.display=esCosecha(l)?'block':'none';
 }
 function abrirModalPrecio(id){

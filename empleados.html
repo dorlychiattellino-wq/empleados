@@ -213,6 +213,8 @@
   .cal-jor .dia.on{background:var(--campo);border-color:var(--campo);color:#fff}
   .cal-jor .dia.on small{color:#e3f0e3}
   .cal-jor .dia.medio{background:#cfe3cf;border-color:var(--campo);color:#1a2e1a}
+  .cal-jor .dia.doble{background:#b23a3a;border-color:#8f2b2b;color:#fff}
+  .cal-jor .dia.doble small{color:#f6dada}
   .cal-jor .dia.vacio{border:0;background:transparent;cursor:default}
   .ipc-tabla td{padding:4px 6px;font-size:12.5px;border-bottom:1px solid var(--gris-cl)}
   .et-ajuste{background:#efe6f7;color:#5b3d8a}
@@ -358,7 +360,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v02/12 23:05</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v10/12 10:00</span>
     </div>
   </header>
 
@@ -816,7 +818,7 @@
     </div>
     <div class="sub" id="jo-precio-ayuda" style="font-size:12px;margin:-6px 0 10px"></div>
     <div class="campo-form">
-      <label>Días trabajados <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· tocá un día: 1 toque = día completo, 2 toques = medio día, 3 = lo sacás</span></label>
+      <label>Días trabajados <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· tocá un día: 1 toque = día completo (verde), 2 = día doble (rojo, se paga ×2), 3 = medio día, 4 = lo sacás</span></label>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">
         <button class="btn peq linea" style="width:auto;margin:0;padding:5px 10px" onclick="joMarcar('lv')">Lun a Vie</button>
         <button class="btn peq linea" style="width:auto;margin:0;padding:5px 10px" onclick="joMarcar('ls')">Lun a Sáb</button>
@@ -1630,11 +1632,11 @@ function renderCalJornal(){
   for(let i=0;i<primero;i++)h+='<div class="dia vacio"></div>';
   for(let d=1;d<=ult;d++){
     const f=mes+'-'+('0'+d).slice(-2), v=joDias[f]||0, dow=(primero+d-1)%7;
-    h+=`<div class="dia ${v===1?'on':(v===0.5?'medio':'')} ${dow>=5?'fin':''}" onclick="joToggle('${f}')">${d}${v===0.5?'<small>½ día</small>':(v===1?'<small>día</small>':'')}</div>`;
+    h+=`<div class="dia ${v===1?'on':(v===2?'doble':(v===0.5?'medio':''))} ${dow>=5?'fin':''}" onclick="joToggle('${f}')">${d}${v===0.5?'<small>½ día</small>':(v===1?'<small>día</small>':(v===2?'<small>×2 doble</small>':''))}</div>`;
   }
   cont.innerHTML=h;
 }
-function joToggle(f){ const v=joDias[f]||0; if(v===0)joDias[f]=1; else if(v===1)joDias[f]=0.5; else delete joDias[f]; renderCalJornal(); joPreview(); }
+function joToggle(f){ const v=joDias[f]||0; if(v===0)joDias[f]=1; else if(v===1)joDias[f]=2; else if(v===2)joDias[f]=0.5; else delete joDias[f]; renderCalJornal(); joPreview(); }
 function joMarcar(modo){
   const mes=$('jo-mes').value; if(!mes)return; const [a,m]=mes.split('-').map(Number); const ult=new Date(a,m,0).getDate();
   joDias={};
@@ -1644,8 +1646,9 @@ function joMarcar(modo){
 function diasJornal(dias){return Object.values(dias||{}).reduce((a,v)=>a+(v||0),0);}
 function joPreview(){
   const n=diasJornal(joDias), p=parseFloat($('jo-precio').value)||0;
-  const enteros=Object.values(joDias).filter(v=>v===1).length, medios=Object.values(joDias).filter(v=>v===0.5).length;
-  $('jo-preview').innerHTML=`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>Días trabajados</span><b>${num2(n)}${medios?` <span class="sub">(${enteros} completos + ${medios} medios)</span>`:''}</b></div>
+  const enteros=Object.values(joDias).filter(v=>v===1).length, medios=Object.values(joDias).filter(v=>v===0.5).length, dobles=Object.values(joDias).filter(v=>v===2).length;
+  const det=[]; if(enteros)det.push(enteros+' completos'); if(dobles)det.push(dobles+' dobles (×2)'); if(medios)det.push(medios+' medios');
+  $('jo-preview').innerHTML=`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>Días a pagar</span><b>${num2(n)}${(medios||dobles)?` <span class="sub">(${det.join(' + ')})</span>`:''}</b></div>
     <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Valor por día</span><b>${plata(p)}</b></div>
     <div style="display:flex;justify-content:space-between;padding:6px 0 0;margin-top:5px;border-top:1px solid var(--gris-cl);font-size:16px"><span><b>Total a cobrar</b></span><b>${plata(n*p)}</b></div>`;
 }
@@ -1662,7 +1665,7 @@ function guardarJornal(){
 function borrarJornal(id){if(confirm('¿Eliminar estos jornales?')){borrarRegistro('jornales/'+id,'Jornales eliminados');}}
 function detJornal(j){
   const ds=Object.keys(j.dias||{}).sort(); if(!ds.length)return '';
-  return ds.map(f=>{const d=parseInt(f.slice(8),10);return (j.dias[f]===0.5?d+'½':d);}).join(', ');
+  return ds.map(f=>{const d=parseInt(f.slice(8),10);return (j.dias[f]===0.5?d+'½':(j.dias[f]===2?'<span style="color:#b23a3a;font-weight:700">'+d+'×2</span>':d));}).join(', ');
 }
 
 /* ---- calculadora IPC para el jornal ---- */

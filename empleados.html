@@ -360,7 +360,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v10/12 10:00</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v16/12 09:00</span>
     </div>
   </header>
 
@@ -1727,7 +1727,10 @@ function calcIPC(){
     </div>
     ${faltan?`<div style="margin-top:6px;font-size:12px;color:var(--rojo);font-weight:700">⚠ Falta el IPC de ${meses.filter(x=>x.v==null).map(x=>nombreMes(x.mes)).join(', ')} (último publicado: ${nombreMes(ultMes)}, ${num2(ultimo.valor)}%). El INDEC lo publica entre el 12 y el 14 del mes siguiente: volvé a calcular después de esa fecha. Por ahora el valor queda igual al base.</div>`:''}
     ${estimados&&!faltan?`<div style="margin-top:6px;font-size:12px;color:var(--tierra)">⚠ ${estimados} mes(es) sin IPC publicado todavía (último dato: ${nombreMes(ultMes)}, ${num2(ultimo.valor)}%); se estimaron con ese último valor. Cuando el INDEC publique, volvé a calcular.</div>`:''}
-    ${!meses.length?`<div style="margin-top:6px;font-size:12px;color:var(--gris)">No hay meses de IPC para aplicar entre esos dos meses con este criterio.</div>`:''}
+    ${!meses.length?(m0===m1?`<div style="margin-top:8px;font-size:13px;color:var(--rojo);font-weight:700">⚠ El "mes del importe base" es el mismo que el mes a actualizar (${nombreMes(m1)}), por eso no se aplica ningún IPC.</div>
+      <div style="margin-top:4px;font-size:12.5px">Si ${plata(base)} es el valor que venía pagándose en <b>${nombreMes(ant(m1))}</b>, tocá acá y se actualiza con el IPC de ${nombreMes(crit==='ant'?ant(m1):m1)}:</div>
+      <button class="btn jor" style="margin-top:8px" onclick="$('ipc-m0').value='${ant(m1)}';calcIPC()">El importe es de ${nombreMes(ant(m1))} → actualizar</button>`
+      :`<div style="margin-top:6px;font-size:12px;color:var(--gris)">No hay meses de IPC para aplicar entre esos dos meses con este criterio.</div>`):''}
     <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--campo)">Ver inflación mensual usada (${meses.length} meses)</summary>
       <table class="ipc-tabla" style="width:100%;border-collapse:collapse;margin-top:6px">${meses.map(x=>`<tr><td>${nombreMes(x.mes)}</td><td style="text-align:right">${x.v==null?'—':num2(x.v)+'%'}${x.est?' <span class="sub">(estimado)</span>':''}</td></tr>`).join('')}</table>
     </details>`;

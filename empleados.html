@@ -360,7 +360,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v16/12 09:00</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v17/12 10:15</span>
     </div>
   </header>
 
@@ -1290,7 +1290,7 @@ function cerrar(id){$(id).classList.remove('abierto');document.querySelectorAll(
 document.querySelectorAll('.modal-bg').forEach(bg=>{
   bg.addEventListener('mousedown',e=>{ if(e.target===bg) bg.classList.remove('abierto'); });
 });
-document.addEventListener('keydown',e=>{ if(e.key==='Escape')document.querySelectorAll('.modal-bg.abierto').forEach(m=>m.classList.remove('abierto')); });
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape')return; const abiertas=[...document.querySelectorAll('.sugerencias')].filter(b=>b.style.display==='block'); if(abiertas.length){abiertas.forEach(b=>b.style.display='none');return;} document.querySelectorAll('.modal-bg.abierto').forEach(m=>m.classList.remove('abierto')); });
 
 /* ---- Empleado ---- */
 function abrirModalEmp(id){
@@ -1800,6 +1800,11 @@ function autocompletar(input,tipo){
   box.innerHTML=lista.map(v=>`<div onmousedown="elegirSug(this,'${input.id}')">${v}</div>`).join('');
   box.style.display='block';
 }
+/* la lista de sugerencias se cierra al salir del campo, al tocar fuera o con Escape */
+function cerrarSugerencias(salvo){document.querySelectorAll('.sugerencias').forEach(b=>{if(b!==salvo)b.style.display='none';});}
+document.addEventListener('focusout',e=>{const t=e.target; if(t&&t.parentElement&&t.parentElement.classList.contains('autobox')){const b=t.parentElement.querySelector('.sugerencias'); setTimeout(()=>{if(b&&document.activeElement!==t)b.style.display='none';},150);}});
+document.addEventListener('mousedown',e=>{const sug=e.target.closest&&e.target.closest('.sugerencias'); if(sug){e.preventDefault();return;} const ab=e.target.closest&&e.target.closest('.autobox'); cerrarSugerencias(ab&&e.target.tagName==='INPUT'?ab.querySelector('.sugerencias'):null);});
+document.addEventListener('touchstart',e=>{const t=e.target; if(t.closest&&(t.closest('.sugerencias')||(t.closest('.autobox')&&t.tagName==='INPUT')))return; cerrarSugerencias();},{passive:true});
 function elegirSug(div,inputId){
   const inp=$(inputId);
   inp.value=div.textContent;

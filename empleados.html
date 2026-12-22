@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 15:20</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 15:35</span>
     </div>
   </header>
 
@@ -780,7 +780,7 @@
     </div>
     <div class="campo-form autobox">
       <label>Actividad</label>
-      <input id="labor-act" autocomplete="off" placeholder="Ej: siembra con s/f" oninput="autocompletar(this,'actividades');sugerirPreciosLabor()" onfocus="autocompletar(this,'actividades')" onblur="setTimeout(sugerirPreciosLabor,250)">
+      <input id="labor-act" autocomplete="off" placeholder="Ej: siembra con s/f" oninput="autocompletar(this,'actividades');sugerirPreciosLabor();actCambioMaq()" onfocus="autocompletar(this,'actividades')" onblur="setTimeout(()=>{sugerirPreciosLabor();actCambioMaq()},250)">
       <div class="sugerencias" id="sug-labor-act"></div>
     </div>
     <div id="labor-lotes-sug" style="display:none;margin:-6px 0 12px">
@@ -804,7 +804,7 @@
       <select id="labor-sug" onchange="usarPrecioSug()"></select>
     </div>
     <div class="campo-form">
-      <label>Trabajadores que realizaron la labor <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· tildá "maquinista" al que cobra su % completo; los demás (carreros) se reparten entre ellos</span></label>
+      <label>Trabajadores que realizaron la labor <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· el importe se reparte entre los tildados. Solo en <b>Cosecha</b> aparece la casilla "maquinista": ese cobra su % completo y los carreros se reparten entre ellos</span></label>
       <div class="emp-chips" id="labor-chips"></div>
     </div>
     <div class="tarjeta" id="labor-preview" style="background:#f0f6ee;border-color:var(--campo-claro);display:none">
@@ -838,9 +838,10 @@
       <div class="campo-form"><label>Trabajador a agregar</label><select id="mq-emp" onchange="mqEmpCambio()"></select></div>
       <div class="campo-form"><label>Porcentaje (%)</label><input type="number" id="mq-pct" step="0.01" oninput="renderMaq()"></div>
     </div>
-    <label class="pp-reg" style="margin-bottom:10px;font-size:13px;color:var(--tinta)"><input type="checkbox" id="mq-solo" checked onchange="renderMaq()"> Cobra su % completo (maquinista). Si lo destildás, entra al reparto con los demás y a ellos les baja.</label>
+    <label class="pp-reg" id="mq-solo-box" style="margin-bottom:10px;font-size:13px;color:var(--tinta)"><input type="checkbox" id="mq-solo" checked onchange="renderMaq()"> Cobra su % completo (maquinista de cosecha). Si lo destildás, entra al reparto con los demás y a ellos les baja.</label>
+    <div class="sub" id="mq-solo-no" style="display:none;font-size:12.5px;margin-bottom:10px;color:var(--tierra)">⚠ En esta actividad no hay maquinista: el trabajador entra al reparto y a los demás les baja el importe.</div>
     <div class="fila2">
-      <div class="campo-form"><label>Actividad</label><select id="mq-act" onchange="mqSel=null;renderMaq()"></select></div>
+      <div class="campo-form"><label>Actividad</label><select id="mq-act" onchange="mqSel=null;mqActCambio();renderMaq()"></select></div>
       <div class="campo-form"><label>Buscar campo</label><input id="mq-txt" placeholder="Opcional" oninput="renderMaq()"></div>
     </div>
     <div class="fila2">
@@ -1500,7 +1501,10 @@ function calcParticipantes(precio,has,lista){
 /* rol dentro de la labor: maquinista (cobra completo) / carrero (reparte, solo en cosechas) */
 function rolLabor(l,p){ if(p.solo)return 'maquinista'; if(/cosech/i.test(l.act||''))return 'carrero'; return ''; }
 function actConRol(l,p){ const r=rolLabor(l,p); return l.act+(r?' — '+r:''); }
-let editLaborSolo={};
+let editLaborSolo={}, maqVisible=null;
+/* la casilla "maquinista" solo existe en las cosechas */
+function esLaborCosecha(){ return /cosech/i.test($('labor-act').value||''); }
+function actCambioMaq(){ const c=esLaborCosecha(); if(c===maqVisible)return; if(!c)editLaborSolo={}; renderChipsLabor(); }
 function toggleSolo(id,ch){ if(ch)editLaborSolo[id]=true; else delete editLaborSolo[id]; previewLabor(); }
 function listaChips(){ return Object.keys(editLaborChips).map(id=>({emp:id,pct:editLaborChips[id],solo:!!editLaborSolo[id]})); }
 
@@ -1525,9 +1529,10 @@ function abrirModalMaq(){
   const acts=[...new Set(Object.values(labores).map(l=>l.act).filter(Boolean))].sort();
   $('mq-act').innerHTML='<option value="">Todas</option>'+acts.map(a=>`<option>${a}</option>`).join('');
   const cos=acts.find(a=>/cosech/i.test(a)); if(cos)$('mq-act').value=cos;
-  $('mq-desde').value='';$('mq-hasta').value='';$('mq-txt').value='';$('mq-solo').checked=true; mqSel=null;
+  $('mq-desde').value='';$('mq-hasta').value='';$('mq-txt').value=''; mqActCambio(); mqSel=null;
   mqEmpCambio(); abrir('modal-maq');
 }
+function mqActCambio(){ const c=/cosech/i.test($('mq-act').value||''); $('mq-solo').checked=c; $('mq-solo-box').style.display=c?'':'none'; $('mq-solo-no').style.display=c?'none':'block'; }
 function mqEmpCambio(){ const e=empleados[$('mq-emp').value]; $('mq-pct').value=e?(e.pct||0):''; mqSel=null; renderMaq(); }
 function mqCandidatas(){
   const emp=$('mq-emp').value, act=$('mq-act').value, d=$('mq-desde').value, h=$('mq-hasta').value, t=$('mq-txt').value.trim().toLowerCase();
@@ -1556,7 +1561,7 @@ function aplicarMaq(){
   guardarVarios(up,`${empleados[emp].nombre} agregado en ${ids.length} labor(es)`); cerrar('modal-maq');
 }
 function renderChipsLabor(){
-  const cont=$('labor-chips');cont.innerHTML='';
+  const cont=$('labor-chips');cont.innerHTML=''; maqVisible=esLaborCosecha(); if(!maqVisible)editLaborSolo={};
   const activos=Object.entries(empleados).filter(([id,e])=>e.estado!=='inactivo'||editLaborChips[id]!==undefined);
   if(!activos.length){cont.innerHTML='<p class="sub">No hay trabajadores. Cargá trabajadores primero.</p>';return;}
   activos.sort((a,b)=>(a[1].orden||0)-(b[1].orden||0));
@@ -1567,7 +1572,7 @@ function renderChipsLabor(){
     div.className='chip-emp'+(sel?' sel':'');
     div.innerHTML=`<input type="checkbox" ${sel?'checked':''} onchange="toggleChip('${id}',this.checked,${e.pct||0})">
       <span class="cn">${e.nombre}</span>
-      ${sel?`<label class="maq" title="Cobra su % completo; no se reparte con los demás"><input type="checkbox" ${editLaborSolo[id]?'checked':''} onchange="toggleSolo('${id}',this.checked)">maquinista</label>`:''}
+      ${sel&&maqVisible?`<label class="maq" title="Cobra su % completo; no se reparte con los demás"><input type="checkbox" ${editLaborSolo[id]?'checked':''} onchange="toggleSolo('${id}',this.checked)">maquinista</label>`:''}
       <input type="number" class="pctlabor" step="0.01" value="${pct}" ${sel?'':'disabled'} oninput="cambiarPctChip('${id}',this.value)">
       <span class="pcsign">%</span>`;
     cont.appendChild(div);
@@ -1969,6 +1974,7 @@ function elegirSug(div,inputId){
   const m=inputId.match(/^gi-desc-(\d+)$/);
   if(m) cambiarItem(parseInt(m[1]),'desc',inp.value);
   if(inputId==='labor-act'||inputId==='labor-cultivo') sugerirPreciosLabor();
+  if(inputId==='labor-act') actCambioMaq();
   if(inputId==='labor-campo') sugerirDesdeLotes();
 }
 

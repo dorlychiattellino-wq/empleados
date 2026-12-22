@@ -360,7 +360,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v17/12 10:15</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v21/12 21:50</span>
     </div>
   </header>
 
@@ -1077,10 +1077,12 @@
       <div id="cl-precios-box" style="margin:4px 0 10px 28px">
         <div class="sub" style="margin-bottom:6px">Verificá y ajustá el precio de cada labor (viene sugerido el último cargado):</div>
         <div id="cl-precios-lista"></div>
-        <button class="btn peq linea" style="margin-top:6px" onclick="clPrecios={};renderPreciosCliente()">↺ Volver a los últimos precios cargados</button>
+        <div class="sub" style="font-size:12px;margin-top:4px">💾 Los precios que cambies quedan guardados para este cliente y vuelven a aparecer la próxima vez.</div>
+        <button class="btn peq linea" style="margin-top:6px" onclick="clOlvidarPrecios()">↺ Volver a los últimos precios cargados (borra los guardados de este cliente)</button>
       </div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:8px"><input type="checkbox" id="cl-pagos" class="fa-check" checked> Incluir pagos recibidos y saldo a cobrar</label>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px"><input type="checkbox" id="cl-obs" class="fa-check" checked> Incluir observaciones de cada labor</label>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-top:8px"><input type="checkbox" id="cl-iva" class="fa-check" checked onchange="try{localStorage.setItem('mestizo_cl_iva',this.checked?'1':'0')}catch(e){}"> Aclarar que los precios son <b>+ IVA</b> (no lo incluyen)</label>
     </div>
     <div class="campo-form"><label>Nota al pie (opcional)</label><input id="cl-nota" placeholder="Ej: Precios sin IVA. Vencimiento 30 días."></div>
     <div class="fila2">
@@ -1136,7 +1138,7 @@
 <script>
 /* =================== ESTADO =================== */
 let db=null, firebaseOK=false;
-let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={};
+let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={}, clientePrecios={};
 let lotes={}, preciosLab={}, gasoil={}, cobros={}, tiposLabor={}, propioPrecios={};
 let cargadoLt={lotes:false,precios:false,tipos:false,labores:false,cobros:false}, migracionLtHecha=false;
 let ltPlanilla='__todas__', ltSub='registros', ltMostrar=120;
@@ -1221,6 +1223,7 @@ function escucharDatos(){
   db.ref('gasoil').on('value',s=>{gasoil=s.val()||{};render();});
   db.ref('cobros').on('value',s=>{cobros=s.val()||{};cargadoLt.cobros=true;render();chequearMigracionLt();});
   db.ref('propioPrecios').on('value',s=>{propioPrecios=s.val()||{};render();});
+  db.ref('clientePrecios').on('value',s=>{clientePrecios=s.val()||{};});
   setTimeout(mostrar,4000);
 }
 
@@ -3169,7 +3172,23 @@ function calcularPrecios(){
 
 /* =================== RESUMEN PARA CLIENTE (PDF) =================== */
 const EMPRESA={nombre:'El Mestizo',titular:'Osvaldo Gustavo Solsona',cuit:'20-22954901-5',iva:'Responsable Inscripto',tel:'+54 9 2655 64-6045',mail:'solsonagustavo@gmail.com',rubro:'Servicios agrícolas'};
-let clPrecios={}, clExcluidos={};
+let clPrecios={}, clExcluidos={}, clClienteAct='', clGuardarT=null, clTocados={}; // clTocados: solo se guardan los precios que la usuaria cambió
+function clId(){ return ($('cl-planilla').value+'__'+($('cl-estab').value||'todos')).replace(/[.#$\[\]\/]/g,'_'); }
+function clGuardados(){ const o={}; const c=clientePrecios[clId()]; ((c&&c.lista)||[]).forEach(x=>{ if(x&&x.k!=null)o[x.k]=x.p; }); return o; }
+function clGuardarPrecios(){
+  if(!firebaseOK)return;
+  const id=clId(), todo=Object.assign(clGuardados(),{});
+  Object.keys(clTocados).forEach(k=>{ const v=parseFloat(clPrecios[k]); if(v>0)todo[k]=v; else delete todo[k]; });
+  const lista=Object.keys(todo).map(k=>({k,p:todo[k]}));
+  clientePrecios[id]={lista,fecha:hoy()};
+  db.ref('clientePrecios/'+id).set(clientePrecios[id]).catch(()=>toast('No se pudieron guardar los precios del cliente'));
+}
+function clSetPrecio(k,v,ya){ clPrecios[k]=v; clTocados[k]=true; clearTimeout(clGuardarT); if(ya)clGuardarPrecios(); else clGuardarT=setTimeout(clGuardarPrecios,700); }
+function clOlvidarPrecios(){
+  if(Object.keys(clGuardados()).length&&!confirm('¿Borrar los precios guardados de este cliente y volver a los sugeridos?'))return;
+  const id=clId(); delete clientePrecios[id]; if(firebaseOK)db.ref('clientePrecios/'+id).remove();
+  clPrecios={}; clTocados={}; renderPreciosCliente(); toast('Precios vueltos a los sugeridos');
+}
 function clTildarNinguna(){ datosCliente(true).regs.forEach(l=>clExcluidos[l._id]=true); renderPreciosCliente(); }
 function clSetRinde(id,v,campo){
   const l=lotes[id]; if(!l)return;
@@ -3199,7 +3218,9 @@ function abrirModalCliente(){
   llenarEstabsCliente();
   const fe=$('lf-estab').value; if(fe)$('cl-estab').value=fe;
   $('cl-desde').value=$('lf-desde').value||''; $('cl-hasta').value=$('lf-hasta').value||'';
-  clPrecios={}; clExcluidos={}; renderPreciosCliente();
+  clPrecios={}; clTocados={}; clExcluidos={}; clClienteAct='';
+  try{const v=localStorage.getItem('mestizo_cl_iva'); if(v!==null)$('cl-iva').checked=v==='1';}catch(e){}
+  renderPreciosCliente();
   abrir('modal-cliente');
 }
 function renderPreciosCliente(){
@@ -3208,6 +3229,8 @@ function renderPreciosCliente(){
   box.style.display=$('cl-precios').checked?'block':'none';
   if(!$('cl-precios').checked)return;
   const o=datosCliente();
+  if(clClienteAct!==clId()){clearTimeout(clGuardarT);clClienteAct=clId();clPrecios={};clTocados={};} // cada cliente con sus precios
+  const guardados=clGuardados();
   const grupos={};
   o.regs.forEach(l=>{const k=claveLC(l);grupos[k]=grupos[k]||{labor:l.labor,cultivo:l.cultivo||'',rinde:(esCosecha(l.labor)&&l.rinde)?l.rinde:0,n:0,cant:0};grupos[k].n++;grupos[k].cant+=(l.fact!=null?l.fact:(l.cant||0));});
   const claves=Object.keys(grupos).sort();
@@ -3216,15 +3239,17 @@ function renderPreciosCliente(){
     const g=grupos[k]; const u=unidadLabor(g.labor);
     const cands=candidatosPrecio(g.labor,g.cultivo,o.es,o.h||null,g.rinde);
     const s=g.rinde?(cands[0]||null):precioLaborAl(g.labor,o.h||null,g.cultivo);
-    if(clPrecios[k]===undefined)clPrecios[k]=s?s.importe:'';
+    if(clPrecios[k]===undefined)clPrecios[k]=guardados[k]!=null?guardados[k]:(s?s.importe:'');
+    const esGuardado=guardados[k]!=null&&parseFloat(clPrecios[k])===parseFloat(guardados[k]);
     const kk=k.replace(/'/g,"\\'");
     return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;border-bottom:1px dashed var(--gris-cl);padding-bottom:5px">
       <span style="flex:1 1 150px;font-size:13.5px"><b>${g.labor}</b>${g.cultivo?` <span style="color:var(--campo);font-weight:700">🌱 ${g.cultivo}</span>`:''}${g.rinde?` <span style="color:var(--tierra);font-weight:700">🌽 Rinde ${num2(g.rinde)} tn/ha</span>`:(esCosecha(g.labor)?` <span style="color:var(--rojo);font-size:11.5px;font-weight:700">⚠ sin rinde cargado — ponelo en la lista de labores de arriba</span>`:'')}
         <span class="chico" style="display:block;font-size:11px;color:var(--gris)">${g.n} registro(s) · ${num2(g.cant)} ${u} · ${s?'sugerido '+plata(s.importe)+'/'+u+' ('+fechaLinda(s.fecha)+(s.cultivo&&s.cultivo!==g.cultivo?', '+s.cultivo:'')+(s.rinde?', rinde '+num2(s.rinde)+' tn/ha':'')+(s.estab?', '+s.estab:'')+')':'sin precio cargado'}</span></span>
       <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
         <span style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--gris)">$ por ${u}</span>
-        <input type="number" step="0.01" class="fa-inp" style="width:130px" value="${clPrecios[k]}" placeholder="0" oninput="clPrecios['${kk}']=this.value"></span>
-        <select class="sel-signo" style="width:auto;max-width:260px;font-size:12px" onchange="if(this.value){clPrecios['${kk}']=this.value;renderPreciosCliente();}">
+        <input type="number" step="0.01" class="fa-inp" style="width:130px" value="${clPrecios[k]}" placeholder="0" oninput="clSetPrecio('${kk}',this.value)"></span>
+        ${esGuardado?'<span style="font-size:11px;color:var(--campo);font-weight:700">💾 precio guardado para este cliente</span>':''}
+        <select class="sel-signo" style="width:auto;max-width:260px;font-size:12px" onchange="if(this.value){clSetPrecio('${kk}',this.value,true);renderPreciosCliente();}">
           <option value="">${cands.length?'elegir de los precios cargados…':'sin precios cargados para esta labor'}</option>
           ${cands.slice(0,10).map(c=>`<option value="${c.importe}">${(o.es&&c.estab===o.es)?'★ ':''}${fechaLinda(c.fecha)}${c.cultivo?' · '+c.cultivo:''}${c.rinde?' · rinde '+num2(c.rinde)+' tn/ha':''}${c.estab?' · '+c.estab:''} · ${plata(c.importe)}</option>`).join('')}
         </select>
@@ -3252,7 +3277,7 @@ function datosCliente(incluirExcluidos){
     .sort((a,b)=>(a.estab||'').localeCompare(b.estab||'')||(a.fecha||'').localeCompare(b.fecha||''));
   const cob=Object.values(cobros).filter(c=>c.planilla===pl&&(!es||c.estab===es)&&entreFechas(c.fecha,d,h)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   const cliente=es||(pl==='BERNARDO'?'BERNARDO':pl);
-  return {pl,es,d,h,que,conPrecios,conPagos,conObs,nota,regs,cob,cliente};
+  return {pl,es,d,h,que,conPrecios,conPagos,conObs,nota,regs,cob,cliente,iva:conPrecios&&$('cl-iva').checked};
 }
 function armarHTMLCliente(){
   const o=datosCliente();
@@ -3266,6 +3291,7 @@ function armarHTMLCliente(){
   const periodo=(o.d||o.h)?`${o.d?fechaLinda(o.d):'inicio'} al ${o.h?fechaLinda(o.h):fechaLinda(hoy())}`:'todo el historial';
   const queTxt={sf:'Labores pendientes de facturación',todas:'Detalle de labores',fact:'Labores facturadas'}[o.que];
   const multiEstab=!o.es;
+  const masIva=o.iva?' <span class="iva">+ IVA</span>':'';
   // ---- tabla labores ----
   let total=0; const porLab={};
   const filas=o.regs.map(l=>{
@@ -3281,13 +3307,13 @@ function armarHTMLCliente(){
       <td>${l.lote||'—'}</td>
       <td>${l.labor}${l.cultivo?` <span class="det">· ${l.cultivo}</span>`:''}${(esCosecha(l.labor)&&l.rinde)?` <span class="det">· rinde ${num2(l.rinde)} tn/ha</span>`:''}${o.conObs&&l.obs?`<br><span class="det">${l.obs}</span>`:''}</td>
       <td class="der">${num2(cant)} ${u}</td>
-      ${o.conPrecios?`<td class="der">${pr?plata(pr.importe):'—'}</td><td class="der">${imp!=null?plata(imp):'—'}</td>`:''}
+      ${o.conPrecios?`<td class="der">${pr?plata(pr.importe)+masIva:'—'}</td><td class="der">${imp!=null?plata(imp)+masIva:'—'}</td>`:''}
       ${o.que!=='sf'?`<td>${sf?'<span class="rojo">Pendiente</span>':(l.nroFact&&l.nroFact!=='0'?'Fact. '+l.nroFact:'Facturado')}</td>`:''}
     </tr>`;}).join('');
   const cols=4+(multiEstab?1:0)+(o.conPrecios?2:0)+(o.que!=='sf'?1:0);
   const extraEstado=o.que!=='sf'?'<td></td>':'';
   const spanLab=cols-1-(o.conPrecios?2:0)-(o.que!=='sf'?1:0); // fecha(+estab)+lote+labor
-  const resumenLab=Object.entries(porLab).map(([lab,t])=>`<tr><td colspan="${spanLab}">${lab}</td><td class="der">${num2(t.cant)} ${t.u}</td>${o.conPrecios?`<td></td><td class="der">${plata(t.imp)}</td>`:''}${extraEstado}</tr>`).join('');
+  const resumenLab=Object.entries(porLab).map(([lab,t])=>`<tr><td colspan="${spanLab}">${lab}</td><td class="der">${num2(t.cant)} ${t.u}</td>${o.conPrecios?`<td></td><td class="der">${plata(t.imp)}${masIva}</td>`:''}${extraEstado}</tr>`).join('');
   // ---- pagos ----
   let totCob=0; const filasCob=o.cob.map(c=>{totCob+=(c.importe||0);return `<tr><td>${fechaLinda(c.fecha)}</td><td>${c.estab||'—'}</td><td>${c.concepto||''}</td><td>${c.medio||''}${c.obs?`<br><span class="det">${c.obs}</span>`:''}</td><td class="der">${plata(c.importe)}</td></tr>`;}).join('');
   const saldo=total-totCob;
@@ -3309,10 +3335,11 @@ function armarHTMLCliente(){
     th.der,td.der{text-align:right;white-space:nowrap}
     td{padding:6px 8px;border-bottom:1px solid #e4e2d6;vertical-align:top}
     .det{color:#6b7268;font-size:11px}
+    .iva{color:#8a8f86;font-size:9.5px;font-weight:normal;font-family:Arial,sans-serif;white-space:nowrap}
     tr:nth-child(even) td{background:#faf9f4}
     tfoot td{font-weight:bold;background:#f0f6ee!important}
     .tot{display:flex;gap:12px;margin:14px 0 4px}
-    .tot div{flex:1;border:1px solid #e4e2d6;border-radius:10px;padding:10px;text-align:center}
+    .tot>div{flex:1;border:1px solid #e4e2d6;border-radius:10px;padding:10px;text-align:center}
     .tot .et{font-family:Arial,sans-serif;font-size:10.5px;text-transform:uppercase;color:#6b7268;letter-spacing:.5px}
     .tot .num{font-size:18px;font-weight:bold;margin-top:3px}
     .verde{color:#3a8a4a}.rojo{color:#b23a3a}
@@ -3334,18 +3361,18 @@ function armarHTMLCliente(){
     <table>
       <thead><tr><th>Fecha</th>${multiEstab?'<th>Establecimiento</th>':''}<th>Lote</th><th>Labor</th><th class="der">Cantidad</th>${o.conPrecios?'<th class="der">Precio unit.</th><th class="der">Importe</th>':''}${o.que!=='sf'?'<th>Estado</th>':''}</tr></thead>
       <tbody>${filas}</tbody>
-      <tfoot>${resumenLab}${o.conPrecios?`<tr><td colspan="${cols-1-(o.que!=='sf'?1:0)}">TOTAL LABORES</td><td class="der">${plata(total)}</td>${extraEstado}</tr>`:''}</tfoot>
+      <tfoot>${resumenLab}${o.conPrecios?`<tr><td colspan="${cols-1-(o.que!=='sf'?1:0)}">TOTAL LABORES${o.iva?' <span class="iva">(sin IVA)</span>':''}</td><td class="der">${plata(total)}${masIva}</td>${extraEstado}</tr>`:''}</tfoot>
     </table>`:''}
     ${o.conPagos?`<h2>Pagos recibidos</h2>
     ${o.cob.length?`<table><thead><tr><th>Fecha</th><th>Establecimiento</th><th>Concepto</th><th>Medio</th><th class="der">Importe</th></tr></thead>
       <tbody>${filasCob}</tbody><tfoot><tr><td colspan="4">TOTAL PAGOS RECIBIDOS</td><td class="der">${plata(totCob)}</td></tr></tfoot></table>`:
       `<p style="font-family:Arial,sans-serif;font-size:12px;color:#6b7268;margin:4px 0">Sin pagos registrados en el período.</p>`}
     ${o.conPrecios?`<div class="tot">
-      <div><div class="et">Total labores</div><div class="num">${plata(total)}</div></div>
+      <div><div class="et">Total labores</div><div class="num">${plata(total)}${masIva}</div></div>
       <div><div class="et">Pagos recibidos</div><div class="num verde">${plata(totCob)}</div></div>
       <div><div class="et">Saldo a cobrar</div><div class="num ${saldo>0?'rojo':'verde'}">${plata(saldo)}</div></div>
     </div>`:''}`:''}
-    ${o.conPrecios?`<div class="nota">Importes calculados con los precios unitarios indicados, sobre las cantidades ${o.que==='sf'?'a facturar':'facturadas / a facturar'}.${o.nota?' '+o.nota:''}</div>`:(o.nota?`<div class="nota">${o.nota}</div>`:'')}
+    ${o.conPrecios?`<div class="nota">Importes calculados con los precios unitarios indicados, sobre las cantidades ${o.que==='sf'?'a facturar':'facturadas / a facturar'}.${o.iva?' <b>Los precios e importes de labores no incluyen IVA.</b>':''}${o.nota?' '+o.nota:''}</div>`:(o.nota?`<div class="nota">${o.nota}</div>`:'')}
     <div class="pie">${EMPRESA.nombre} · ${EMPRESA.rubro} · Tel. ${EMPRESA.tel} · ${EMPRESA.mail} · Emitido el ${fechaImp}</div>
     <script>window.onload=function(){setTimeout(function(){window.print();},300);}<\/script>
   </body></html>`;
@@ -3927,7 +3954,7 @@ function exportarBackup(){
     _app:'Empleados - El Mestizo',
     _version:1,
     _fecha:new Date().toISOString(),
-    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef
+    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef, clientePrecios
   };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -3971,14 +3998,14 @@ function confirmarRestaurar(modo){
   const b=backupPendiente;
   if(modo==='reemplazar'){
     // reemplaza SOLO las colecciones presentes en el archivo (no borra las que no trae)
-    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef'].filter(c=>b[c]);
+    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef','clientePrecios'].filter(c=>b[c]);
     Promise.all(cols.map(c=>db.ref(c).set(b[c]||{})))
       .then(()=>toast('Datos reemplazados desde el backup'))
       .catch(()=>toast('Error al restaurar'));
   }else{ // combinar: solo IDs que no existen, sin pisar lo actual
     const updates={};
     let agregados=0;
-    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef]].forEach(([col,dest])=>{
+    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef],['clientePrecios',clientePrecios]].forEach(([col,dest])=>{
       Object.entries(b[col]||{}).forEach(([id,val])=>{
         if(!(id in dest)){updates[col+'/'+id]=val;agregados++;}
       });

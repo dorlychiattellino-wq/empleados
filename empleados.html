@@ -360,7 +360,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v21/12 21:50</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 11:30</span>
     </div>
   </header>
 
@@ -511,6 +511,7 @@
         <button data-sub="gasoil" onclick="irSub('gasoil',this)">⛽ Gasoil</button>
         <button data-sub="calc" onclick="irSub('calc',this)">🧮 Calculadora</button>
         <button data-sub="cobros" onclick="irSub('cobros',this)">🏦 Cobros</button>
+        <button data-sub="ordenes" onclick="irSub('ordenes',this)">🔁 Órdenes a descontar</button>
         <button data-sub="propio" onclick="irSub('propio',this)">🏡 Campos propios</button>
       </div>
 
@@ -649,6 +650,13 @@
       </div>
 
       <!-- COBROS -->
+      <div id="lt-ordenes" style="display:none">
+        <p class="sub">Trabajos que un cliente nos hace a nosotros (por ejemplo, órdenes de pulverización). Se descuentan de su cuenta en el <b>Resumen para cliente (PDF)</b>.</p>
+        <button class="btn" onclick="abrirModalOrden()">+ Cargar orden</button>
+        <div class="campo-form" style="margin-top:12px"><label>Cliente</label><select id="fo-estab" onchange="renderOrdenes();guardarFiltros()"><option value="">Todos</option></select></div>
+        <div id="lt-ordenes-tot"></div>
+        <div id="lista-ordenes"></div>
+      </div>
       <div id="lt-cobros" style="display:none">
         <p class="sub">Pagos y anticipos recibidos de los clientes (establecimientos).</p>
         <button class="btn" onclick="abrirModalCobro()">+ Cargar cobro</button>
@@ -981,6 +989,35 @@
 </div>
 
 <!-- ===== MODAL COBRO ===== -->
+<div class="modal-bg" id="modal-orden">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modal-orden-titulo">Nueva orden a descontar</h3><button class="modal-cerrar" onclick="cerrar('modal-orden')">×</button></div>
+    <input type="hidden" id="or-id">
+    <div class="fila2">
+      <div class="campo-form"><label>Fecha</label><input type="date" id="or-fecha"></div>
+      <div class="campo-form"><label>N° de orden</label><input id="or-nro" placeholder="Ej: 1254"></div>
+    </div>
+    <div class="fila2">
+      <div class="campo-form autobox"><label>Cliente (quien hizo el trabajo)</label><input id="or-estab" autocomplete="off" placeholder="Ej: Vila Mario" oninput="autocompletar(this,'estabs')" onfocus="autocompletar(this,'estabs')"><div class="sugerencias"></div></div>
+      <div class="campo-form"><label>Planilla</label><select id="or-planilla"><option>GENERAL</option><option>BERNARDO</option><option>PROPIO</option></select></div>
+    </div>
+    <div class="fila2">
+      <div class="campo-form autobox"><label>Trabajo</label><input id="or-trabajo" autocomplete="off" placeholder="Ej: Pulverización" oninput="autocompletar(this,'trabajosOrden')" onfocus="autocompletar(this,'trabajosOrden')"><div class="sugerencias"></div></div>
+      <div class="campo-form"><label>Precio por ha ($) — opcional</label><input type="number" id="or-precio" step="0.01" placeholder="Se puede cargar después" oninput="orPreview()"></div>
+    </div>
+    <div class="campo-form">
+      <label>Campos de la orden <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· uno o más</span></label>
+      <div id="or-renglones"></div>
+      <button class="btn peq linea" style="margin-top:6px" onclick="orAgregarRenglon()">+ Agregar otro campo</button>
+    </div>
+    <div class="tarjeta" id="or-preview" style="background:#fbf3f3;border-color:#e6c9c9;font-size:14px"></div>
+    <div class="campo-form"><label>Observaciones</label><input id="or-obs" placeholder="Opcional (producto, dosis, etc.)"></div>
+    <button class="btn" onclick="guardarOrden()">Guardar orden</button>
+    <button class="btn-seguir seguir-btn" onclick="guardarOrden(true)">💾 Guardar y seguir cargando</button>
+    <button class="btn-cancelar" onclick="cerrar('modal-orden')">Cancelar</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-cobro">
   <div class="modal">
     <div class="modal-head"><h3 id="modal-cobro-titulo">Nuevo cobro</h3><button class="modal-cerrar" onclick="cerrar('modal-cobro')">×</button></div>
@@ -1072,6 +1109,12 @@
       <div class="sub" style="font-size:12px;margin-bottom:6px">Destildá las que no querés que aparezcan.</div>
       <div id="cl-regs-lista" style="max-height:260px;overflow:auto"></div>
     </div>
+    <div class="tarjeta" id="cl-ords-box" style="padding:10px 14px;margin-bottom:12px;display:none;border-color:#e6c9c9">
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:6px"><input type="checkbox" id="cl-ordenes" class="fa-check" checked> <b>Descontar órdenes del cliente</b> <span id="cl-ords-cont" class="sub" style="font-weight:400"></span></label>
+      <div class="sub" style="font-size:12px;margin-bottom:6px">Trabajos que este cliente nos hizo (pulverización, etc.). Destildá las que no van y cargá o corregí el precio por ha; queda guardado en la orden.</div>
+      <div id="cl-ords-lista" style="max-height:240px;overflow:auto"></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><span style="font-size:12.5px">Mismo precio para todas las tildadas:</span><input type="number" step="0.01" id="cl-ord-precio" class="fa-inp" style="width:110px" placeholder="$ por ha"><button class="btn peq linea" style="width:auto;margin:0;padding:6px 12px" onclick="clPrecioOrdenesTodas()">Aplicar</button></div>
+    </div>
     <div class="tarjeta" style="padding:10px 14px">
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:8px"><input type="checkbox" id="cl-precios" class="fa-check" checked onchange="renderPreciosCliente()"> Incluir precio por labor e importes</label>
       <div id="cl-precios-box" style="margin:4px 0 10px 28px">
@@ -1138,7 +1181,7 @@
 <script>
 /* =================== ESTADO =================== */
 let db=null, firebaseOK=false;
-let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={}, clientePrecios={};
+let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={}, clientePrecios={}, ordenes={};
 let lotes={}, preciosLab={}, gasoil={}, cobros={}, tiposLabor={}, propioPrecios={};
 let cargadoLt={lotes:false,precios:false,tipos:false,labores:false,cobros:false}, migracionLtHecha=false;
 let ltPlanilla='__todas__', ltSub='registros', ltMostrar=120;
@@ -1224,6 +1267,7 @@ function escucharDatos(){
   db.ref('cobros').on('value',s=>{cobros=s.val()||{};cargadoLt.cobros=true;render();chequearMigracionLt();});
   db.ref('propioPrecios').on('value',s=>{propioPrecios=s.val()||{};render();});
   db.ref('clientePrecios').on('value',s=>{clientePrecios=s.val()||{};});
+  db.ref('ordenes').on('value',s=>{ordenes=s.val()||{};render();});
   setTimeout(mostrar,4000);
 }
 
@@ -1783,9 +1827,11 @@ function valoresUsados(tipo){
     ACTIVIDADES_BASE.forEach(a=>set.add(a));
     Object.values(labores).forEach(l=>l.act&&set.add(l.act));
   }
-  if(tipo==='estabs'){Object.values(lotes).forEach(l=>l.estab&&set.add(l.estab));Object.values(cobros).forEach(c=>c.estab&&set.add(c.estab));Object.values(labores).forEach(l=>l.campo&&set.add(l.campo));Object.values(preciosLab).forEach(p=>p.estab&&set.add(p.estab));}
+  if(tipo==='estabs'){Object.values(ordenes).forEach(o=>o.estab&&set.add(o.estab));Object.values(lotes).forEach(l=>l.estab&&set.add(l.estab));Object.values(cobros).forEach(c=>c.estab&&set.add(c.estab));Object.values(labores).forEach(l=>l.campo&&set.add(l.campo));Object.values(preciosLab).forEach(p=>p.estab&&set.add(p.estab));}
   if(tipo==='lotesNom'){const e=titulo($('lo-estab')?$('lo-estab').value:'');Object.values(lotes).forEach(l=>{if(l.lote&&(!e||l.estab===e))set.add(l.lote);});}
   if(tipo==='maqs')Object.values(lotes).forEach(l=>l.maq&&set.add(l.maq));
+  if(tipo==='trabajosOrden'){set.add('Pulverización');Object.values(ordenes).forEach(o=>o.trabajo&&set.add(o.trabajo));}
+  if(tipo==='camposOrden'){const e=titulo($('or-estab')?$('or-estab').value:'');Object.values(ordenes).forEach(o=>{if(!e||o.estab===e)(o.renglones||[]).forEach(r=>r.campo&&set.add(r.campo));});}
   if(tipo==='marcasGasoil')Object.values(gasoil).forEach(g=>g.marca&&set.add(g.marca));
   if(tipo==='cultivos'){CULTIVOS_BASE.forEach(c=>set.add(c));Object.values(preciosLab).forEach(p=>p.cultivo&&set.add(p.cultivo));Object.values(lotes).forEach(l=>l.cultivo&&set.add(l.cultivo));Object.values(labores).forEach(l=>l.cultivo&&set.add(l.cultivo));}
   if(tipo==='conceptosAjuste'){CONCEPTOS_AJUSTE.forEach(c=>set.add(c));Object.values(ajustes).forEach(a=>a.concepto&&set.add(a.concepto));}
@@ -1885,6 +1931,7 @@ function render(){
   renderPrecios();
   renderGasoil();
   renderCobros();
+  renderOrdenes();
   renderPropio();
   guardarFiltros();
 }
@@ -2558,7 +2605,7 @@ function esCosecha(l){return /cosecha/i.test(l||'');}
 
 function irSub(s,btn){
   ltSub=s; setTimeout(guardarFiltros,0);
-  ['registros','precios','gasoil','calc','cobros','propio'].forEach(x=>{$('lt-'+x).style.display=(x===s?'block':'none');});
+  ['registros','precios','gasoil','calc','cobros','ordenes','propio'].forEach(x=>{$('lt-'+x).style.display=(x===s?'block':'none');});
   document.querySelectorAll('.subpills button').forEach(b=>b.classList.remove('activa'));
   if(btn)btn.classList.add('activa');
   if(s==='calc'){if(!$('calc-fecha').value)$('calc-fecha').value=hoy();llenarCmpLabores();}
@@ -3043,6 +3090,112 @@ function guardarCobro(){
 }
 function borrarCobro(id){if(confirm('¿Eliminar este cobro?'))borrarRegistro('cobros/'+id,'Cobro eliminado');}
 
+/* =================== ÓRDENES A DESCONTAR (trabajos que el cliente nos hace) =================== */
+let orRenglones=[];
+function hasOrden(o){return (o.renglones||[]).reduce((a,r)=>a+(parseFloat(r.has)||0),0);}
+function importeOrden(o){return o.precio?Math.round(hasOrden(o)*o.precio*100)/100:0;}
+function renderOrdenes(){
+  const cont=$('lista-ordenes'); if(!cont)return;
+  const sel=$('fo-estab'); llenarSelectConservando(sel,[...new Set(Object.values(ordenes).map(o=>o.estab).filter(Boolean))].sort(),'Todos');
+  const fe=sel.value;
+  const arr=Object.entries(ordenes).filter(([id,o])=>!fe||o.estab===fe).sort((a,b)=>(b[1].fecha||'').localeCompare(a[1].fecha||'')||String(b[1].nro||'').localeCompare(String(a[1].nro||'')));
+  const totHas=arr.reduce((a,[,o])=>a+hasOrden(o),0), tot=arr.reduce((a,[,o])=>a+importeOrden(o),0), sinP=arr.filter(([,o])=>!o.precio).length;
+  $('lt-ordenes-tot').innerHTML=arr.length?`<div class="tarjeta" style="padding:12px 14px">
+    <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:6px">${arr.length} orden(es)${fe?' de '+fe:''}</div>
+    <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13.5px"><span>Hectáreas</span><b>${num2(totHas)} ha</b></div>
+    <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13.5px"><span>Total a descontar</span><b style="color:var(--rojo)">${plata(tot)}</b></div>
+    ${sinP?`<div style="font-size:12px;color:var(--tierra);margin-top:4px">⚠ ${sinP} orden(es) todavía sin precio: cargalo con ✏️ o desde el Resumen para cliente.</div>`:''}
+  </div>`:'';
+  if(!arr.length){cont.innerHTML=vacio('🔁','Todavía no cargaste órdenes a descontar');return;}
+  cont.innerHTML=arr.map(([id,o])=>`<div class="registro pago">
+      <div class="reg-info">
+        <div class="reg-top"><span class="etiqueta et-pago">Orden${o.nro?' N° '+o.nro:''}</span><span class="reg-titulo">${o.estab||'—'}</span></div>
+        <div class="reg-meta">📅 ${fechaLinda(o.fecha)} · ${o.trabajo||'Trabajo'} · ${num2(hasOrden(o))} ha${o.precio?' × '+plata(o.precio)+'/ha':' · <b style="color:var(--tierra)">sin precio</b>'}${o.obs?' · 📝 '+o.obs:''}</div>
+        <div class="reg-obs">${(o.renglones||[]).map(r=>`${r.campo||'—'}${r.cultivo?' ('+r.cultivo+')':''}: ${num2(parseFloat(r.has)||0)} ha`).join(' · ')}</div>
+        <div class="reg-acc"><button class="icono-btn" onclick="abrirModalOrden('${id}')">✏️</button><button class="icono-btn" onclick="borrarOrden('${id}')">🗑️</button></div>
+      </div>
+      <div class="reg-monto sale">${o.precio?'−'+plata(importeOrden(o)):'—'}</div>
+    </div>`).join('');
+}
+function renderRenglonesOrden(){
+  $('or-renglones').innerHTML=orRenglones.map((r,i)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-bottom:6px">
+      <div class="autobox" style="flex:2"><input id="or-campo-${i}" autocomplete="off" placeholder="Campo" value="${(r.campo||'').replace(/"/g,'&quot;')}" oninput="orRenglones[${i}].campo=this.value;autocompletar(this,'camposOrden')" onfocus="autocompletar(this,'camposOrden')" onblur="setTimeout(()=>{orRenglones[${i}]&&(orRenglones[${i}].campo=this.value)},200)"><div class="sugerencias"></div></div>
+      <div class="autobox" style="flex:1.5"><input id="or-cult-${i}" autocomplete="off" placeholder="Cultivo" value="${(r.cultivo||'').replace(/"/g,'&quot;')}" oninput="orRenglones[${i}].cultivo=this.value;autocompletar(this,'cultivos')" onfocus="autocompletar(this,'cultivos')" onblur="setTimeout(()=>{orRenglones[${i}]&&(orRenglones[${i}].cultivo=this.value)},200)"><div class="sugerencias"></div></div>
+      <input type="number" step="0.01" placeholder="Has" style="flex:1;min-width:0" value="${r.has||''}" oninput="orRenglones[${i}].has=this.value;orPreview()">
+      ${orRenglones.length>1?`<button class="icono-btn" style="flex:0 0 auto" onclick="orRenglones.splice(${i},1);renderRenglonesOrden();orPreview()" title="Quitar">🗑️</button>`:''}
+    </div>`).join('');
+}
+function orAgregarRenglon(){ orRenglones.push({campo:'',cultivo:'',has:''}); renderRenglonesOrden(); const el=$('or-campo-'+(orRenglones.length-1)); if(el)setTimeout(()=>el.focus(),50); }
+function orPreview(){
+  const has=orRenglones.reduce((a,r)=>a+(parseFloat(r.has)||0),0), p=parseFloat($('or-precio').value)||0;
+  $('or-preview').innerHTML=`<div style="display:flex;justify-content:space-between"><span>Total de la orden</span><b>${num2(has)} ha${p?' × '+plata(p):''}</b></div>
+    <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:16px"><span><b>A descontar</b></span><b style="color:var(--rojo)">${p?'−'+plata(has*p):'falta el precio'}</b></div>`;
+}
+function abrirModalOrden(id){
+  $('or-id').value=id||''; const o=id?ordenes[id]:null;
+  $('modal-orden-titulo').textContent=o?'Editar orden':'Nueva orden a descontar';
+  $('or-fecha').value=o?o.fecha:(fechaSesion.orden||hoy()); $('or-nro').value=o?o.nro||'':'';
+  $('or-estab').value=o?o.estab||'':($('fo-estab').value||''); $('or-planilla').value=o?o.planilla||'GENERAL':'GENERAL';
+  $('or-trabajo').value=o?o.trabajo||'':'Pulverización'; $('or-precio').value=o&&o.precio?o.precio:''; $('or-obs').value=o?o.obs||'':'';
+  if(!o){ // precio sugerido: el de la última orden de ese cliente
+    const ult=Object.values(ordenes).filter(x=>x.precio&&(!$('or-estab').value||x.estab===$('or-estab').value)).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0];
+    if(ult&&$('or-estab').value)$('or-precio').value=ult.precio;
+  }
+  orRenglones=o?(o.renglones||[]).map(r=>Object.assign({},r)):[{campo:'',cultivo:'',has:''}];
+  if(!orRenglones.length)orRenglones=[{campo:'',cultivo:'',has:''}];
+  renderRenglonesOrden(); orPreview(); modoSeguir('modal-orden',!id);
+  abrir('modal-orden');
+}
+function guardarOrden(seguir){
+  const fecha=$('or-fecha').value, estab=titulo($('or-estab').value);
+  if(!fecha){toast('Poné la fecha');return;} if(!estab){toast('Poné el cliente');return;}
+  const reng=orRenglones.map(r=>({campo:titulo(r.campo||''),cultivo:normalizarCultivo(r.cultivo||''),has:parseFloat(r.has)||0})).filter(r=>r.has>0);
+  if(!reng.length){toast('Cargá al menos un campo con sus hectáreas');return;}
+  const obj={fecha,estab,planilla:$('or-planilla').value,nro:$('or-nro').value.trim(),trabajo:capitalizar($('or-trabajo').value.trim())||'Pulverización',renglones:reng,obs:$('or-obs').value.trim()};
+  const p=parseFloat($('or-precio').value)||0; if(p)obj.precio=p;
+  fechaSesion.orden=fecha;
+  guardar('ordenes/'+($('or-id').value||uid()),obj,'Orden guardada');
+  if(seguir&&!$('or-id').value){
+    // se conservan fecha, cliente, planilla, trabajo y precio; se limpia N° de orden, campos y observaciones
+    $('or-nro').value=''; $('or-obs').value=''; orRenglones=[{campo:'',cultivo:'',has:''}]; renderRenglonesOrden(); orPreview();
+    seguirCargando('modal-orden','or-nro'); return;
+  }
+  cerrar('modal-orden');
+}
+function borrarOrden(id){if(confirm('¿Eliminar esta orden?'))borrarRegistro('ordenes/'+id,'Orden eliminada');}
+/* órdenes dentro del Resumen para cliente */
+function ordenesCliente(incluirExcluidas){
+  const pl=$('cl-planilla').value, es=$('cl-estab').value, d=$('cl-desde').value, h=$('cl-hasta').value;
+  return Object.entries(ordenes).map(([id,o])=>Object.assign({_id:id},o)).filter(o=>(o.planilla||'GENERAL')===pl&&(!es||o.estab===es)&&entreFechas(o.fecha,d,h)&&(incluirExcluidas||!clExcluidos['ord_'+o._id]))
+    .sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||String(a.nro||'').localeCompare(String(b.nro||'')));
+}
+function clSetPrecioOrden(id,v){
+  const p=parseFloat(v)||0; if(!ordenes[id])return;
+  if(p)ordenes[id].precio=p; else delete ordenes[id].precio;
+  if(firebaseOK)db.ref('ordenes/'+id+'/precio').set(p||null).catch(()=>toast('No se pudo guardar el precio'));
+  renderOrdsCliente();
+}
+function clPrecioOrdenesTodas(){
+  const p=parseFloat($('cl-ord-precio').value)||0; if(!p){toast('Escribí el precio por ha');return;}
+  const os=ordenesCliente(false); if(!os.length)return;
+  const up={}; os.forEach(o=>{ordenes[o._id].precio=p; up['ordenes/'+o._id+'/precio']=p;});
+  guardarVarios(up,`Precio aplicado a ${os.length} orden(es)`); renderOrdsCliente();
+}
+function renderOrdsCliente(){
+  const box=$('cl-ords-box'); if(!box)return;
+  const todas=ordenesCliente(true);
+  box.style.display=todas.length?'block':'none'; if(!todas.length)return;
+  const act=todas.filter(o=>!clExcluidos['ord_'+o._id]);
+  const tot=act.reduce((a,o)=>a+importeOrden(o),0), sinP=act.filter(o=>!o.precio).length;
+  $('cl-ords-cont').textContent=`· ${act.length} de ${todas.length} · ${plata(tot)}`;
+  $('cl-ords-lista').innerHTML=todas.map(o=>{const on=!clExcluidos['ord_'+o._id];
+    return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--gris-cl);font-size:12.5px;${on?'':'opacity:.55;text-decoration:line-through'}">
+      <input type="checkbox" class="fa-check" ${on?'checked':''} onchange="clToggle('ord_${o._id}',this.checked)">
+      <span style="flex:1">📅 ${fechaLinda(o.fecha)}${o.nro?' · <b>N° '+o.nro+'</b>':''} · ${o.trabajo||''} · ${(o.renglones||[]).map(r=>(r.campo||'—')+(r.cultivo?' ('+r.cultivo+')':'')+' '+num2(r.has)+' ha').join(' + ')}${(o.renglones||[]).length>1?' = <b>'+num2(hasOrden(o))+' ha</b>':''}</span>
+      <span style="white-space:nowrap"><span style="font-size:11px;color:var(--gris)">$/ha</span> <input type="number" step="0.01" class="fa-inp${o.precio?'':' alerta'}" style="width:92px;padding:4px 6px;font-size:12.5px" value="${o.precio||''}" placeholder="precio" onchange="clSetPrecioOrden('${o._id}',this.value)"></span>
+    </div>`;}).join('')+(sinP?`<div style="font-size:12px;color:var(--rojo);font-weight:700;margin-top:6px">⚠ ${sinP} orden(es) sin precio: no descuentan hasta que lo cargues.</div>`:'');
+}
+
 /* ---- calculadora ---- */
 let ipcData=null, dolarData=null, dolarHoy=null, indicesCargando=null;
 function cargarIndices(){
@@ -3224,7 +3377,7 @@ function abrirModalCliente(){
   abrir('modal-cliente');
 }
 function renderPreciosCliente(){
-  renderRegsCliente();
+  renderRegsCliente(); renderOrdsCliente();
   const box=$('cl-precios-box'), lista=$('cl-precios-lista'); if(!box)return;
   box.style.display=$('cl-precios').checked?'block':'none';
   if(!$('cl-precios').checked)return;
@@ -3277,11 +3430,13 @@ function datosCliente(incluirExcluidos){
     .sort((a,b)=>(a.estab||'').localeCompare(b.estab||'')||(a.fecha||'').localeCompare(b.fecha||''));
   const cob=Object.values(cobros).filter(c=>c.planilla===pl&&(!es||c.estab===es)&&entreFechas(c.fecha,d,h)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   const cliente=es||(pl==='BERNARDO'?'BERNARDO':pl);
-  return {pl,es,d,h,que,conPrecios,conPagos,conObs,nota,regs,cob,cliente,iva:conPrecios&&$('cl-iva').checked};
+  const ords=$('cl-ordenes').checked?ordenesCliente(false):[];
+  return {pl,es,d,h,que,conPrecios,conPagos,conObs,nota,regs,cob,ords,cliente,iva:conPrecios&&$('cl-iva').checked};
 }
 function armarHTMLCliente(){
   const o=datosCliente();
-  if(!o.regs.length&&!o.cob.length){toast('No hay labores ni pagos para ese cliente con esos filtros (revisá las labores tildadas)');return null;}
+  if(!o.regs.length&&!o.cob.length&&!o.ords.length){toast('No hay labores ni pagos para ese cliente con esos filtros (revisá las labores tildadas)');return null;}
+  { const sp=o.ords.filter(x=>!x.precio).length; if(sp&&!confirm(`Hay ${sp} orden(es) a descontar sin precio: saldrán en el detalle pero no van a descontar.\n\n¿Generar igual?`))return null; }
   if(o.conPrecios){
     const faltan=[...new Set(o.regs.map(claveLC))].filter(k=>!(parseFloat(clPrecios[k])>0));
     if(faltan.length&&!confirm(`Estas labores no tienen precio cargado y saldrán sin importe:\n• ${faltan.join('\n• ')}\n\n¿Generar igual?`))return null;
@@ -3316,7 +3471,16 @@ function armarHTMLCliente(){
   const resumenLab=Object.entries(porLab).map(([lab,t])=>`<tr><td colspan="${spanLab}">${lab}</td><td class="der">${num2(t.cant)} ${t.u}</td>${o.conPrecios?`<td></td><td class="der">${plata(t.imp)}${masIva}</td>`:''}${extraEstado}</tr>`).join('');
   // ---- pagos ----
   let totCob=0; const filasCob=o.cob.map(c=>{totCob+=(c.importe||0);return `<tr><td>${fechaLinda(c.fecha)}</td><td>${c.estab||'—'}</td><td>${c.concepto||''}</td><td>${c.medio||''}${c.obs?`<br><span class="det">${c.obs}</span>`:''}</td><td class="der">${plata(c.importe)}</td></tr>`;}).join('');
-  const saldo=total-totCob;
+  // ---- órdenes del cliente a descontar ----
+  let totOrd=0, hasOrd=0; const filasOrd=o.ords.map(x=>{ const imp=importeOrden(x); totOrd+=imp; hasOrd+=hasOrden(x); const rs=x.renglones||[];
+    return rs.map((r,i)=>`<tr>
+      <td>${i===0?fechaLinda(x.fecha):''}</td><td>${i===0?(x.nro||'—'):''}</td>
+      <td>${r.campo||'—'}${i===0&&o.conObs&&x.obs?`<br><span class="det">${x.obs}</span>`:''}</td>
+      <td>${x.trabajo||''}${r.cultivo?` <span class="det">· ${r.cultivo}</span>`:''}</td>
+      <td class="der">${num2(r.has)} ha</td>
+      ${o.conPrecios?`<td class="der">${x.precio?plata(x.precio)+masIva:'—'}</td><td class="der rojo">${x.precio?'− '+plata(r.has*x.precio)+masIva:'—'}</td>`:''}
+    </tr>`).join('');}).join('');
+  const saldo=total-totOrd-(o.conPagos?totCob:0);
   const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Resumen de cuenta — ${o.cliente}</title>
   <style>
     *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif}
@@ -3363,15 +3527,22 @@ function armarHTMLCliente(){
       <tbody>${filas}</tbody>
       <tfoot>${resumenLab}${o.conPrecios?`<tr><td colspan="${cols-1-(o.que!=='sf'?1:0)}">TOTAL LABORES${o.iva?' <span class="iva">(sin IVA)</span>':''}</td><td class="der">${plata(total)}${masIva}</td>${extraEstado}</tr>`:''}</tfoot>
     </table>`:''}
+    ${o.ords.length?`<h2>Trabajos realizados por ${o.es||'el cliente'} — a descontar</h2>
+    <table>
+      <thead><tr><th>Fecha</th><th>N° orden</th><th>Campo</th><th>Trabajo</th><th class="der">Cantidad</th>${o.conPrecios?'<th class="der">Precio unit.</th><th class="der">Importe</th>':''}</tr></thead>
+      <tbody>${filasOrd}</tbody>
+      <tfoot><tr><td colspan="4">TOTAL A DESCONTAR${o.iva?' <span class="iva">(sin IVA)</span>':''}</td><td class="der">${num2(hasOrd)} ha</td>${o.conPrecios?`<td></td><td class="der rojo">− ${plata(totOrd)}${masIva}</td>`:''}</tr></tfoot>
+    </table>`:''}
     ${o.conPagos?`<h2>Pagos recibidos</h2>
     ${o.cob.length?`<table><thead><tr><th>Fecha</th><th>Establecimiento</th><th>Concepto</th><th>Medio</th><th class="der">Importe</th></tr></thead>
       <tbody>${filasCob}</tbody><tfoot><tr><td colspan="4">TOTAL PAGOS RECIBIDOS</td><td class="der">${plata(totCob)}</td></tr></tfoot></table>`:
-      `<p style="font-family:Arial,sans-serif;font-size:12px;color:#6b7268;margin:4px 0">Sin pagos registrados en el período.</p>`}
-    ${o.conPrecios?`<div class="tot">
+      `<p style="font-family:Arial,sans-serif;font-size:12px;color:#6b7268;margin:4px 0">Sin pagos registrados en el período.</p>`}`:''}
+    ${o.conPrecios&&(o.conPagos||o.ords.length)?`<div class="tot">
       <div><div class="et">Total labores</div><div class="num">${plata(total)}${masIva}</div></div>
-      <div><div class="et">Pagos recibidos</div><div class="num verde">${plata(totCob)}</div></div>
-      <div><div class="et">Saldo a cobrar</div><div class="num ${saldo>0?'rojo':'verde'}">${plata(saldo)}</div></div>
-    </div>`:''}`:''}
+      ${o.ords.length?`<div><div class="et">Órdenes a descontar</div><div class="num rojo">− ${plata(totOrd)}${masIva}</div></div>`:''}
+      ${o.conPagos?`<div><div class="et">Pagos recibidos</div><div class="num verde">${plata(totCob)}</div></div>`:''}
+      <div><div class="et">${saldo>=0?'Saldo a cobrar':'Saldo a favor del cliente'}</div><div class="num ${saldo>0?'rojo':'verde'}">${plata(Math.abs(saldo))}</div></div>
+    </div>`:''}
     ${o.conPrecios?`<div class="nota">Importes calculados con los precios unitarios indicados, sobre las cantidades ${o.que==='sf'?'a facturar':'facturadas / a facturar'}.${o.iva?' <b>Los precios e importes de labores no incluyen IVA.</b>':''}${o.nota?' '+o.nota:''}</div>`:(o.nota?`<div class="nota">${o.nota}</div>`:'')}
     <div class="pie">${EMPRESA.nombre} · ${EMPRESA.rubro} · Tel. ${EMPRESA.tel} · ${EMPRESA.mail} · Emitido el ${fechaImp}</div>
     <script>window.onload=function(){setTimeout(function(){window.print();},300);}<\/script>
@@ -3954,7 +4125,7 @@ function exportarBackup(){
     _app:'Empleados - El Mestizo',
     _version:1,
     _fecha:new Date().toISOString(),
-    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef, clientePrecios
+    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef, clientePrecios, ordenes
   };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -3998,14 +4169,14 @@ function confirmarRestaurar(modo){
   const b=backupPendiente;
   if(modo==='reemplazar'){
     // reemplaza SOLO las colecciones presentes en el archivo (no borra las que no trae)
-    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef','clientePrecios'].filter(c=>b[c]);
+    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef','clientePrecios','ordenes'].filter(c=>b[c]);
     Promise.all(cols.map(c=>db.ref(c).set(b[c]||{})))
       .then(()=>toast('Datos reemplazados desde el backup'))
       .catch(()=>toast('Error al restaurar'));
   }else{ // combinar: solo IDs que no existen, sin pisar lo actual
     const updates={};
     let agregados=0;
-    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef],['clientePrecios',clientePrecios]].forEach(([col,dest])=>{
+    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef],['clientePrecios',clientePrecios],['ordenes',ordenes]].forEach(([col,dest])=>{
       Object.entries(b[col]||{}).forEach(([id,val])=>{
         if(!(id in dest)){updates[col+'/'+id]=val;agregados++;}
       });

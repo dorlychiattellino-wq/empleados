@@ -179,6 +179,8 @@
   .chip-emp .cn{flex:1;font-weight:600;font-size:14px}
   .chip-emp input.pctlabor{width:74px;text-align:center;padding:6px}
   .chip-emp .pcsign{font-size:13px;color:var(--gris)}
+  .chip-emp .maq{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--tierra);font-weight:700;white-space:nowrap;cursor:pointer}
+  .chip-emp .maq input{width:15px;height:15px;margin:0;accent-color:var(--tierra)}
 
   /* ---------- FILTROS ---------- */
   .filtros{background:var(--papel);border-radius:12px;padding:13px;margin-bottom:14px;
@@ -360,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 12:15</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 15:00</span>
     </div>
   </header>
 
@@ -418,6 +420,8 @@
       <button class="btn sec" onclick="abrirModalGan()">🐄 + Cargar servicio ganadero</button>
       <div style="height:9px"></div>
       <button class="btn jor" onclick="abrirModalJornal()">📅 + Cargar jornales (por día trabajado)</button>
+      <div style="height:9px"></div>
+      <button class="btn linea" onclick="abrirModalMaq()">👤 Agregar un trabajador a varias labores ya cargadas (ej. maquinista de cosecha)</button>
       <div style="height:9px"></div>
       <button class="btn linea" onclick="abrirModalIPC()">📈 Calculadora de inflación (IPC INDEC) — valor del jornal</button>
 
@@ -798,7 +802,7 @@
       <select id="labor-sug" onchange="usarPrecioSug()"></select>
     </div>
     <div class="campo-form">
-      <label>Trabajadores que realizaron la labor</label>
+      <label>Trabajadores que realizaron la labor <span class="sub" style="font-weight:400;text-transform:none;letter-spacing:0">· tildá "maquinista" al que cobra su % completo; los demás (carreros) se reparten entre ellos</span></label>
       <div class="emp-chips" id="labor-chips"></div>
     </div>
     <div class="tarjeta" id="labor-preview" style="background:#f0f6ee;border-color:var(--campo-claro);display:none">
@@ -812,6 +816,31 @@
 </div>
 
 <!-- ===== MODAL SERVICIO GANADERO ===== -->
+<div class="modal-bg" id="modal-maq">
+  <div class="modal">
+    <div class="modal-head"><h3>Agregar trabajador a varias labores</h3><button class="modal-cerrar" onclick="cerrar('modal-maq')">×</button></div>
+    <p class="sub" style="margin-top:0">Suma a un trabajador en labores que ya están cargadas, sin tocar lo que cobran los demás. Sirve, por ejemplo, para agregar al maquinista en las cosechas donde solo figuran los carreros.</p>
+    <div class="fila2">
+      <div class="campo-form"><label>Trabajador a agregar</label><select id="mq-emp" onchange="mqEmpCambio()"></select></div>
+      <div class="campo-form"><label>Porcentaje (%)</label><input type="number" id="mq-pct" step="0.01" oninput="renderMaq()"></div>
+    </div>
+    <label class="pp-reg" style="margin-bottom:10px;font-size:13px;color:var(--tinta)"><input type="checkbox" id="mq-solo" checked onchange="renderMaq()"> Cobra su % completo (maquinista). Si lo destildás, entra al reparto con los demás y a ellos les baja.</label>
+    <div class="fila2">
+      <div class="campo-form"><label>Actividad</label><select id="mq-act" onchange="mqSel=null;renderMaq()"></select></div>
+      <div class="campo-form"><label>Buscar campo</label><input id="mq-txt" placeholder="Opcional" oninput="renderMaq()"></div>
+    </div>
+    <div class="fila2">
+      <div class="campo-form"><label>Desde</label><input type="date" id="mq-desde" onchange="mqSel=null;renderMaq()"></div>
+      <div class="campo-form"><label>Hasta</label><input type="date" id="mq-hasta" onchange="mqSel=null;renderMaq()"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px"><b id="mq-cont" style="font-size:13.5px"></b>
+      <span><button class="btn peq linea" style="width:auto;margin:0;padding:5px 10px" onclick="mqTodas(true)">Todas</button> <button class="btn peq gris" style="width:auto;margin:0;padding:5px 10px" onclick="mqTodas(false)">Ninguna</button></span></div>
+    <div id="mq-lista" style="max-height:300px;overflow:auto;border:1px solid var(--gris-cl);border-radius:10px;padding:4px 10px;background:#fff"></div>
+    <button class="btn" style="margin-top:12px" onclick="aplicarMaq()">Agregar a las labores tildadas</button>
+    <button class="btn-cancelar" onclick="cerrar('modal-maq')">Cancelar</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-jornal">
   <div class="modal">
     <div class="modal-head">
@@ -1384,8 +1413,7 @@ function guardarEmp(){
   let nRe=0;
   if($('emp-id').value&&$('emp-retro-on').checked&&pct!==(empleados[id].pct||0)){
     laboresDelEmp(id,$('emp-retro-desde').value,$('emp-retro-hasta').value).forEach(([lid,l])=>{
-      const n=(l.participantes||[]).length;
-      const parts=l.participantes.map(p=>{const pc=p.emp===id?pct:p.pct;return {emp:p.emp,pct:pc,importe:((l.precio*pc/100)/n)*l.has};});
+      const parts=calcParticipantes(l.precio,l.has,l.participantes.map(p=>({emp:p.emp,pct:p.emp===id?pct:p.pct,solo:!!p.solo})));
       up['labores/'+lid+'/participantes']=parts; nRe++;
     });
     if(nRe&&!confirm(`Se va a cambiar el porcentaje a ${pct}% y recalcular ${nRe} labor(es) ya cargadas. ¿Continuar?`))return;
@@ -1435,13 +1463,13 @@ function borrarPago(id){if(confirm('¿Eliminar este pago?')){borrarRegistro('pag
 
 /* ---- Labor ---- */
 function abrirModalLabor(id){
-  editLaborChips={};
+  editLaborChips={}; editLaborSolo={};
   $('labor-id').value=id||'';
   const l=id?labores[id]:null;
   if(l){$('modal-labor-titulo').textContent='Editar labor';
     $('labor-fecha').value=l.fecha;$('labor-campo').value=l.campo;$('labor-act').value=l.act;$('labor-cultivo').value=l.cultivo||'';$('labor-rinde').value=l.rinde||'';
     $('labor-precio').value=l.precio;$('labor-has').value=l.has;
-    (l.participantes||[]).forEach(p=>editLaborChips[p.emp]=p.pct);
+    (l.participantes||[]).forEach(p=>{editLaborChips[p.emp]=p.pct; if(p.solo)editLaborSolo[p.emp]=true;});
   }else{$('modal-labor-titulo').textContent='Nueva labor';$('labor-fecha').value=fechaSesion.labor||hoy();
     $('labor-campo').value='';$('labor-act').value='';$('labor-cultivo').value='';$('labor-rinde').value='';$('labor-precio').value='';$('labor-has').value='';}
   renderChipsLabor();
@@ -1449,6 +1477,52 @@ function abrirModalLabor(id){
   sugerirDesdeLotes();
   modoSeguir('modal-labor',!id);
   abrir('modal-labor');
+}
+/* Reparto: los "solo" (maquinista) cobran precio × % × ha completo; el resto se divide entre ellos */
+function calcParticipantes(precio,has,lista){
+  const n=lista.filter(p=>!p.solo).length||1;
+  return lista.map(p=>{ const o={emp:p.emp,pct:p.pct,importe:p.solo?(precio*p.pct/100)*has:((precio*p.pct/100)/n)*has}; if(p.solo)o.solo=true; return o; });
+}
+let editLaborSolo={};
+function toggleSolo(id,ch){ if(ch)editLaborSolo[id]=true; else delete editLaborSolo[id]; previewLabor(); }
+function listaChips(){ return Object.keys(editLaborChips).map(id=>({emp:id,pct:editLaborChips[id],solo:!!editLaborSolo[id]})); }
+
+/* ---- agregar un trabajador a varias labores ya cargadas ---- */
+let mqSel=null;
+function abrirModalMaq(){
+  llenarSelectEmpleados($('mq-emp'),false);
+  const acts=[...new Set(Object.values(labores).map(l=>l.act).filter(Boolean))].sort();
+  $('mq-act').innerHTML='<option value="">Todas</option>'+acts.map(a=>`<option>${a}</option>`).join('');
+  const cos=acts.find(a=>/cosech/i.test(a)); if(cos)$('mq-act').value=cos;
+  $('mq-desde').value='';$('mq-hasta').value='';$('mq-txt').value='';$('mq-solo').checked=true; mqSel=null;
+  mqEmpCambio(); abrir('modal-maq');
+}
+function mqEmpCambio(){ const e=empleados[$('mq-emp').value]; $('mq-pct').value=e?(e.pct||0):''; mqSel=null; renderMaq(); }
+function mqCandidatas(){
+  const emp=$('mq-emp').value, act=$('mq-act').value, d=$('mq-desde').value, h=$('mq-hasta').value, t=$('mq-txt').value.trim().toLowerCase();
+  return Object.entries(labores).filter(([id,l])=>(!act||l.act===act)&&entreFechas(l.fecha,d,h)&&(!t||(l.campo||'').toLowerCase().includes(t))&&!(l.participantes||[]).some(p=>p.emp===emp))
+    .sort((a,b)=>(a[1].fecha||'').localeCompare(b[1].fecha||''));
+}
+function mqTodas(on){ mqSel={}; if(on)mqCandidatas().forEach(([id])=>mqSel[id]=true); renderMaq(); }
+function renderMaq(){
+  const arr=mqCandidatas(), pct=parseFloat($('mq-pct').value)||0, solo=$('mq-solo').checked;
+  if(mqSel===null){mqSel={};arr.forEach(([id])=>mqSel[id]=true);}
+  let tot=0,n=0;
+  $('mq-lista').innerHTML=arr.length?arr.map(([id,l])=>{ const on=!!mqSel[id];
+    const imp=solo?(l.precio*pct/100)*l.has:((l.precio*pct/100)/((l.participantes||[]).filter(p=>!p.solo).length+1))*l.has; if(on){tot+=imp;n++;}
+    return `<label class="pp-reg" style="padding:5px 0;border-bottom:1px dashed var(--gris-cl);font-size:12.5px;color:var(--tinta);${on?'':'opacity:.5'}"><input type="checkbox" ${on?'checked':''} onchange="if(this.checked)mqSel['${id}']=true;else delete mqSel['${id}'];renderMaq()">
+      <span style="flex:1">📅 ${fechaLinda(l.fecha)} · <b>${l.act}</b> · ${l.campo||'—'}${l.cultivo?' · '+l.cultivo:''} · ${l.has} ha × ${plata(l.precio)}<br><span class="sub" style="font-size:11px">${(l.participantes||[]).map(p=>(empleados[p.emp]||{}).nombre||'—').join(', ')}</span></span>
+      <b style="white-space:nowrap">${plata(imp)}</b></label>`;}).join(''):'<div class="sub" style="padding:10px 0">No hay labores con esos filtros donde este trabajador todavía no figure.</div>';
+  const e=empleados[$('mq-emp').value];
+  $('mq-cont').textContent=`${n} de ${arr.length} labores · ${e?e.nombre:''} suma ${plata(tot)}`;
+}
+function aplicarMaq(){
+  const emp=$('mq-emp').value, pct=parseFloat($('mq-pct').value)||0, solo=$('mq-solo').checked;
+  if(!emp){toast('Elegí el trabajador');return;} if(!pct){toast('Poné el porcentaje');return;}
+  const ids=mqCandidatas().map(([id])=>id).filter(id=>mqSel&&mqSel[id]); if(!ids.length){toast('Tildá al menos una labor');return;}
+  if(!confirm(`¿Agregar a ${empleados[emp].nombre} con ${pct}% en ${ids.length} labor(es)?${solo?'\n\nLo que cobran los demás no cambia.':'\n\nOJO: entra al reparto, a los demás les baja el importe.'}`))return;
+  const up={}; ids.forEach(id=>{ const l=labores[id]; const lista=(l.participantes||[]).map(p=>({emp:p.emp,pct:p.pct,solo:!!p.solo})); lista.push({emp,pct,solo}); up['labores/'+id+'/participantes']=calcParticipantes(l.precio,l.has,lista); });
+  guardarVarios(up,`${empleados[emp].nombre} agregado en ${ids.length} labor(es)`); cerrar('modal-maq');
 }
 function renderChipsLabor(){
   const cont=$('labor-chips');cont.innerHTML='';
@@ -1462,13 +1536,14 @@ function renderChipsLabor(){
     div.className='chip-emp'+(sel?' sel':'');
     div.innerHTML=`<input type="checkbox" ${sel?'checked':''} onchange="toggleChip('${id}',this.checked,${e.pct||0})">
       <span class="cn">${e.nombre}</span>
+      ${sel?`<label class="maq" title="Cobra su % completo; no se reparte con los demás"><input type="checkbox" ${editLaborSolo[id]?'checked':''} onchange="toggleSolo('${id}',this.checked)">maquinista</label>`:''}
       <input type="number" class="pctlabor" step="0.01" value="${pct}" ${sel?'':'disabled'} oninput="cambiarPctChip('${id}',this.value)">
       <span class="pcsign">%</span>`;
     cont.appendChild(div);
   });
   previewLabor();
 }
-function toggleChip(id,ch,pctDefault){ if(ch)editLaborChips[id]=pctDefault; else delete editLaborChips[id]; renderChipsLabor(); }
+function toggleChip(id,ch,pctDefault){ if(ch)editLaborChips[id]=pctDefault; else {delete editLaborChips[id];delete editLaborSolo[id];} renderChipsLabor(); }
 function cambiarPctChip(id,v){ editLaborChips[id]=parseFloat(v)||0; previewLabor(); }
 
 function previewLabor(){
@@ -1477,15 +1552,12 @@ function previewLabor(){
   const ids=Object.keys(editLaborChips);
   const box=$('labor-preview'), body=$('labor-preview-body');
   if(!ids.length||!precio||!has){box.style.display='none';return;}
-  const n=ids.length;
+  const n=ids.filter(id=>!editLaborSolo[id]).length;
   let html='';
-  ids.forEach(id=>{
-    const pct=editLaborChips[id];
-    const porHa=(precio*pct/100)/n;
-    const total=porHa*has;
+  calcParticipantes(precio,has,listaChips()).forEach(p=>{
     html+=`<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--gris-cl)">
-      <span>${empleados[id]?empleados[id].nombre:'—'} <span class="emp-pct">(${pct}% ÷ ${n})</span></span>
-      <b>${plata(total)}</b></div>`;
+      <span>${empleados[p.emp]?empleados[p.emp].nombre:'—'} <span class="emp-pct">(${p.solo?p.pct+'% completo · maquinista':p.pct+'% ÷ '+n})</span></span>
+      <b>${plata(p.importe)}</b></div>`;
   });
   body.innerHTML=html;box.style.display='block';
 }
@@ -1496,12 +1568,7 @@ function guardarLabor(seguir){
   if(!act){toast('Poné la actividad');return;}
   if(!ids.length){toast('Seleccioná al menos un trabajador');return;}
   if(!precio||!has){toast('Completá precio y has');return;}
-  const n=ids.length;
-  const participantes=ids.map(id=>{
-    const pct=editLaborChips[id];
-    const total=((precio*pct/100)/n)*has;
-    return {emp:id,pct,importe:total};
-  });
+  const participantes=calcParticipantes(precio,has,listaChips());
   const id=$('labor-id').value||uid();
   fechaSesion.labor=$('labor-fecha').value;
   const objL={fecha:$('labor-fecha').value,campo,act,cultivo:normalizarCultivo($('labor-cultivo').value),precio,has,participantes};
@@ -1510,7 +1577,7 @@ function guardarLabor(seguir){
   if(seguir&&!$('labor-id').value){
     // se conservan fecha, campo y cultivo; se limpia actividad, precio, has, rinde y trabajadores
     $('labor-act').value='';$('labor-precio').value='';$('labor-has').value='';$('labor-rinde').value='';
-    editLaborChips={}; renderChipsLabor(); sugerirPreciosLabor(); sugerirDesdeLotes();
+    editLaborChips={}; editLaborSolo={}; renderChipsLabor(); sugerirPreciosLabor(); sugerirDesdeLotes();
     seguirCargando('modal-labor','labor-act'); return;
   }
   cerrar('modal-labor');
@@ -2204,7 +2271,7 @@ function renderLabores(){
   cont.innerHTML=htmlJor+arr.map(([id,l])=>{
     const totalLabor=l.precio*l.has;
     const nombres=(l.participantes||[]).map(p=>{
-      const e=empleados[p.emp];return `${e?e.nombre:'—'}: ${plata(p.importe)}`;
+      const e=empleados[p.emp];return `${e?e.nombre:'—'}${p.solo?' (maquinista)':''}: ${plata(p.importe)}`;
     }).join(' · ');
     return `<div class="registro labor">
       <div class="reg-info">

@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 15:00</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 15:20</span>
     </div>
   </header>
 
@@ -420,6 +420,8 @@
       <button class="btn sec" onclick="abrirModalGan()">🐄 + Cargar servicio ganadero</button>
       <div style="height:9px"></div>
       <button class="btn jor" onclick="abrirModalJornal()">📅 + Cargar jornales (por día trabajado)</button>
+      <div style="height:9px"></div>
+      <button class="btn linea" onclick="abrirModalRenAct()">✏️ Renombrar una actividad en todas las labores</button>
       <div style="height:9px"></div>
       <button class="btn linea" onclick="abrirModalMaq()">👤 Agregar un trabajador a varias labores ya cargadas (ej. maquinista de cosecha)</button>
       <div style="height:9px"></div>
@@ -816,6 +818,18 @@
 </div>
 
 <!-- ===== MODAL SERVICIO GANADERO ===== -->
+<div class="modal-bg" id="modal-renact">
+  <div class="modal">
+    <div class="modal-head"><h3>Renombrar actividad</h3><button class="modal-cerrar" onclick="cerrar('modal-renact')">×</button></div>
+    <p class="sub" style="margin-top:0">Cambia el nombre de una actividad en todas las labores que la usan. No toca importes ni trabajadores.</p>
+    <div class="campo-form"><label>Actividad actual</label><select id="ra-de" onchange="raInfo()"></select></div>
+    <div class="campo-form"><label>Nuevo nombre</label><input id="ra-a" placeholder="Ej: Cosecha"></div>
+    <div class="sub" id="ra-info" style="font-size:12.5px;margin-bottom:10px"></div>
+    <button class="btn" onclick="aplicarRenAct()">Renombrar</button>
+    <button class="btn-cancelar" onclick="cerrar('modal-renact')">Cancelar</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-maq">
   <div class="modal">
     <div class="modal-head"><h3>Agregar trabajador a varias labores</h3><button class="modal-cerrar" onclick="cerrar('modal-maq')">×</button></div>
@@ -1483,10 +1497,27 @@ function calcParticipantes(precio,has,lista){
   const n=lista.filter(p=>!p.solo).length||1;
   return lista.map(p=>{ const o={emp:p.emp,pct:p.pct,importe:p.solo?(precio*p.pct/100)*has:((precio*p.pct/100)/n)*has}; if(p.solo)o.solo=true; return o; });
 }
+/* rol dentro de la labor: maquinista (cobra completo) / carrero (reparte, solo en cosechas) */
+function rolLabor(l,p){ if(p.solo)return 'maquinista'; if(/cosech/i.test(l.act||''))return 'carrero'; return ''; }
+function actConRol(l,p){ const r=rolLabor(l,p); return l.act+(r?' — '+r:''); }
 let editLaborSolo={};
 function toggleSolo(id,ch){ if(ch)editLaborSolo[id]=true; else delete editLaborSolo[id]; previewLabor(); }
 function listaChips(){ return Object.keys(editLaborChips).map(id=>({emp:id,pct:editLaborChips[id],solo:!!editLaborSolo[id]})); }
 
+function abrirModalRenAct(){
+  const acts=[...new Set(Object.values(labores).map(l=>l.act).filter(Boolean))].sort();
+  if(!acts.length){toast('No hay labores cargadas');return;}
+  $('ra-de').innerHTML=acts.map(a=>`<option>${a}</option>`).join('');
+  const c=acts.find(a=>/^carrero de cosecha$/i.test(a)); if(c){$('ra-de').value=c;$('ra-a').value='Cosecha';} else $('ra-a').value='';
+  raInfo(); abrir('modal-renact');
+}
+function raInfo(){ const de=$('ra-de').value; $('ra-info').textContent=Object.values(labores).filter(l=>l.act===de).length+' labor(es) usan "'+de+'".'; }
+function aplicarRenAct(){
+  const de=$('ra-de').value, a=capitalizar($('ra-a').value.trim()); if(!a){toast('Escribí el nuevo nombre');return;} if(a===de){cerrar('modal-renact');return;}
+  const up={}; Object.entries(labores).forEach(([id,l])=>{ if(l.act===de)up['labores/'+id+'/act']=a; });
+  const n=Object.keys(up).length; if(!confirm(`¿Renombrar "${de}" a "${a}" en ${n} labor(es)?`))return;
+  guardarVarios(up,`${n} labor(es) renombradas a "${a}"`); cerrar('modal-renact');
+}
 /* ---- agregar un trabajador a varias labores ya cargadas ---- */
 let mqSel=null;
 function abrirModalMaq(){
@@ -2271,7 +2302,7 @@ function renderLabores(){
   cont.innerHTML=htmlJor+arr.map(([id,l])=>{
     const totalLabor=l.precio*l.has;
     const nombres=(l.participantes||[]).map(p=>{
-      const e=empleados[p.emp];return `${e?e.nombre:'—'}${p.solo?' (maquinista)':''}: ${plata(p.importe)}`;
+      const e=empleados[p.emp];const r=rolLabor(l,p);return `${e?e.nombre:'—'}${r?' ('+r+')':''}: ${plata(p.importe)}`;
     }).join(' · ');
     return `<div class="registro labor">
       <div class="reg-info">
@@ -3662,7 +3693,7 @@ function armarHTMLResumen(per){
   Object.values(labores).forEach(l=>{
     (l.participantes||[]).forEach(p=>{
       if(filtroEmp==='__todos__'||p.emp===filtroEmp){
-        regs.push({tipo:'labor',fecha:l.fecha,emp:p.emp,titulo:l.act,
+        regs.push({tipo:'labor',fecha:l.fecha,emp:p.emp,titulo:actConRol(l,p),
           detalle:`${l.campo||'—'}${l.cultivo?' · '+l.cultivo:''} · ${l.has} ha`,monto:p.importe});
         gana+=p.importe;
       }
@@ -3779,7 +3810,7 @@ function armarHTMLPeriodo(per){
   const enPer=f=>entreFechas(f||'',d,h), antes=f=>d&&(f||'')<d;
   let items=[], antGana=0, antPaga=0;
   Object.values(labores).forEach(l=>(l.participantes||[]).forEach(pp=>{ if(pp.emp!==emp)return;
-    if(enPer(l.fecha))items.push({fecha:l.fecha,orden:l.fecha,concepto:l.act,det:`${fechaLinda(l.fecha)} · ${l.campo||'—'}${l.cultivo?' · '+l.cultivo:''} · ${l.has} ha`,signo:1,monto:pp.importe||0});
+    if(enPer(l.fecha))items.push({fecha:l.fecha,orden:l.fecha,concepto:actConRol(l,pp),det:`${fechaLinda(l.fecha)} · ${l.campo||'—'}${l.cultivo?' · '+l.cultivo:''} · ${l.has} ha`,signo:1,monto:pp.importe||0});
     else if(antes(l.fecha))antGana+=pp.importe||0; }));
   Object.values(ganaderos).forEach(g=>{ if(g.emp!==emp)return; const f=(g.mes||'')+'-28';
     if(enPer(f))(g.items||[]).forEach(i=>items.push({fecha:f,orden:f,concepto:i.desc,det:'Servicio ganadero · '+nombreMes(g.mes),signo:i.signo===-1?-1:1,monto:i.monto||0}));
@@ -4128,7 +4159,7 @@ function renderCuenta(){
       if(ftxt && !((l.campo||'')+' '+(l.act||'')).toLowerCase().includes(ftxt))return;
       (l.participantes||[]).forEach(p=>{
         if(filtroEmp==='__todos__'||p.emp===filtroEmp){
-          regs.push({tipo:'labor',fecha:l.fecha,emp:p.emp,titulo:l.act,
+          regs.push({tipo:'labor',fecha:l.fecha,emp:p.emp,titulo:actConRol(l,p),
             meta:`🌾 ${l.campo||'—'}${l.cultivo?' · 🌱 '+l.cultivo:''} · ${l.has} ha · ${p.pct}%`,monto:p.importe,id});
           gana+=p.importe;
         }

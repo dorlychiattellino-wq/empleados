@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 19:50</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 20:15</span>
     </div>
   </header>
 
@@ -1236,7 +1236,7 @@
 <script>
 /* =================== ESTADO =================== */
 let db=null, firebaseOK=false;
-let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={}, clientePrecios={}, ordenes={};
+let empleados={}, pagos={}, labores={}, ganaderos={}, ajustes={}, jornales={}, jornalRef={}, clientePrecios={}, ordenes={}, sacManual={};
 let lotes={}, preciosLab={}, gasoil={}, cobros={}, tiposLabor={}, propioPrecios={};
 let cargadoLt={lotes:false,precios:false,tipos:false,labores:false,cobros:false}, migracionLtHecha=false;
 let ltPlanilla='__todas__', ltSub='registros', ltMostrar=120;
@@ -1323,6 +1323,7 @@ function escucharDatos(){
   db.ref('propioPrecios').on('value',s=>{propioPrecios=s.val()||{};render();});
   db.ref('clientePrecios').on('value',s=>{clientePrecios=s.val()||{};});
   db.ref('ordenes').on('value',s=>{ordenes=s.val()||{};render();});
+  db.ref('sacManual').on('value',s=>{sacManual=s.val()||{};});
   setTimeout(mostrar,4000);
 }
 
@@ -1816,13 +1817,16 @@ function joPreview(){
 }
 /* ---- estado de cuenta y SAC del jornalizado, dentro del formulario ---- */
 function semestreDe(mes){ const [a,m]=mes.split('-').map(Number); const s=m<=6?1:2; const meses=[]; for(let i=(s===1?1:7);i<=(s===1?6:12);i++)meses.push(a+'-'+('0'+i).slice(-2)); return {anio:a,sem:s,meses,fin:a+(s===1?'-06-30':'-12-31'),nombre:(s===1?'1°':'2°')+' semestre '+a}; }
-function sacJornal(emp,mes,totalVivo,idEdit){
+function sacJornal(emp,mes,totalVivo,idEdit,diasVivo){
   // SAC = 50% del mejor mes del semestre (suma de jornales del trabajador por mes)
-  const se=semestreDe(mes), porMes={}; se.meses.forEach(m=>porMes[m]=0);
-  Object.entries(jornales).forEach(([id,j])=>{ if(j.emp!==emp||porMes[j.mes]===undefined||id===idEdit)return; porMes[j.mes]+=(j.total||0); });
-  if(totalVivo!=null&&porMes[mes]!==undefined)porMes[mes]+=totalVivo;
+  const se=semestreDe(mes), porMes={}, diasMes={}, deApp={}; se.meses.forEach(m=>{porMes[m]=0;diasMes[m]=0;deApp[m]=false;});
+  Object.entries(jornales).forEach(([id,j])=>{ if(j.emp!==emp||porMes[j.mes]===undefined||id===idEdit)return; porMes[j.mes]+=(j.total||0); diasMes[j.mes]+=(j.cantDias||diasJornal(j.dias)); deApp[j.mes]=true; });
+  if(totalVivo!=null&&porMes[mes]!==undefined){porMes[mes]+=totalVivo; diasMes[mes]+=(diasVivo||0); deApp[mes]=true;}
+  // meses anteriores que no están cargados en la app: datos puestos a mano
+  const man=sacManual[emp]||{}; se.meses.forEach(m=>{ if(!deApp[m]&&man[m]){porMes[m]=parseFloat(man[m].total)||0; diasMes[m]=parseFloat(man[m].dias)||0;} });
   let mejor='',max=0; se.meses.forEach(m=>{ if(porMes[m]>max){max=porMes[m];mejor=m;} });
-  return {se,porMes,mejor,max,sac:Math.round(max/2*100)/100,id:'sac_'+emp+'_'+se.anio+'s'+se.sem};
+  const listado=se.meses.filter(m=>diasMes[m]||porMes[m]).map(m=>`${nombreMes(m).split(' ')[0]}: ${num2(diasMes[m])} día(s) ${plata(porMes[m])}`).join(' · ');
+  return {se,porMes,diasMes,deApp,mejor,max,listado,sac:Math.round(max/2*100)/100,id:'sac_'+emp+'_'+se.anio+'s'+se.sem};
 }
 function joCuenta(){
   const box=$('jo-cuenta'); if(!box)return;
@@ -1834,7 +1838,7 @@ function joCuenta(){
   const totPagMes=pagosMes.reduce((a,x)=>a+(x.monto||0),0);
   const pendMes=vivo+otrosMes-totPagMes;
   const st=saldoTrabajador(emp), saldoTot=st.saldo-guardado+vivo;
-  const S=sacJornal(emp,mes,vivo,idEdit), aj=ajustes[S.id];
+  const S=sacJornal(emp,mes,vivo,idEdit,diasJornal(joDias)), aj=ajustes[S.id];
   const fila=(a,b,est)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;${est||''}"><span>${a}</span><b>${b}</b></div>`;
   box.innerHTML=`<div class="tarjeta" style="background:#f0f6ee;border-color:var(--campo-claro);font-size:13.5px">
       <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">Cuenta de ${e.nombre}</div>
@@ -1845,21 +1849,33 @@ function joCuenta(){
     </div>
     <div class="tarjeta" style="background:#fff8e6;border-color:#e6d39a;font-size:13.5px">
       <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">🎁 Aguinaldo (SAC) · ${S.se.nombre}</div>
+      <div class="sub" style="font-size:11.5px;margin-bottom:4px">Días trabajados e importe de cada mes del semestre. Los meses que no están cargados en la app (de antes de empezar a usarla) completalos a mano: quedan guardados.</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:6px">
+        <tr style="color:var(--gris);font-size:11px;text-transform:uppercase"><td>Mes</td><td style="text-align:right">Días</td><td style="text-align:right">Importe del mes</td></tr>
+        ${S.se.meses.map(m=>`<tr style="border-top:1px dashed var(--gris-cl);${m===S.mejor?'background:#f3ecd0;font-weight:700':''}"><td style="padding:3px 2px">${nombreMes(m)}${m===S.mejor?' ⭐':''}</td>
+          ${S.deApp[m]?`<td style="text-align:right">${num2(S.diasMes[m])}</td><td style="text-align:right">${plata(S.porMes[m])}</td>`
+          :`<td style="text-align:right"><input type="number" step="0.5" class="fa-inp" style="width:62px;padding:3px 5px;font-size:12px" placeholder="días" value="${S.diasMes[m]||''}" onchange="setSacManual('${m}','dias',this.value)"></td><td style="text-align:right"><input type="number" step="0.01" class="fa-inp" style="width:118px;padding:3px 5px;font-size:12px" placeholder="$ del mes" value="${S.porMes[m]||''}" onchange="setSacManual('${m}','total',this.value)"></td>`}</tr>`).join('')}
+      </table>
       ${S.max?`${fila('Mejor mes del semestre',nombreMes(S.mejor)+' · '+plata(S.max))}
       ${fila('SAC = 50% del mejor mes',plata(S.sac),'font-size:15px')}
-      <details style="margin:4px 0"><summary style="cursor:pointer;font-size:12px;color:var(--campo);font-weight:700">Ver los meses del semestre</summary>${S.se.meses.map(m=>fila(nombreMes(m),S.porMes[m]?plata(S.porMes[m]):'—','font-size:12px'+(m===S.mejor?';color:var(--campo)':''))).join('')}</details>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="font-size:12.5px">Importe a cargar</span><input type="number" step="0.01" id="jo-sac-monto" class="fa-inp" style="width:130px" value="${aj?aj.monto:S.sac}">
         <button class="btn peq jor" style="width:auto;margin:0;padding:7px 12px" onclick="cargarSacJornal()">${aj?'Actualizar SAC en la cuenta':'Sumar SAC a la cuenta'}</button></div>
       <div class="sub" style="font-size:11.5px;margin-top:5px">${aj?`✅ Ya está sumado a su cuenta: <b>${plata(aj.monto)}</b> (${fechaLinda(aj.fecha)}).${Math.abs(aj.monto-S.sac)>0.5?' <span style="color:var(--rojo);font-weight:700">Ojo: con los jornales de ahora daría '+plata(S.sac)+'.</span>':''} Se quita desde Por trabajador (ajuste).`:'Todavía no está sumado. Al sumarlo aparece en su cuenta y en los PDF como "SAC". Si ingresó a mitad del semestre corresponde proporcional: corregí el importe a mano.'}</div>`
       :'<div class="sub">Todavía no hay jornales en este semestre para calcularlo.</div>'}
     </div>`;
 }
+function setSacManual(mes,campo,v){
+  const emp=$('jo-emp').value; if(!emp)return;
+  sacManual[emp]=sacManual[emp]||{}; const o=Object.assign({dias:0,total:0},sacManual[emp][mes]||{}); o[campo]=parseFloat(v)||0;
+  sacManual[emp][mes]=o; if(firebaseOK)db.ref('sacManual/'+emp+'/'+mes).set(o).catch(()=>toast('No se pudo guardar'));
+  joCuenta();
+}
 function cargarSacJornal(){
   const emp=$('jo-emp').value, mes=$('jo-mes').value; if(!emp||!mes)return;
   const idEdit=$('jo-id').value, vivo=Math.round(diasJornal(joDias)*(parseFloat($('jo-precio').value)||0)*100)/100;
-  const S=sacJornal(emp,mes,vivo,idEdit), monto=parseFloat($('jo-sac-monto').value)||0; if(!monto){toast('Poné el importe del SAC');return;}
+  const S=sacJornal(emp,mes,vivo,idEdit,diasJornal(joDias)), monto=parseFloat($('jo-sac-monto').value)||0; if(!monto){toast('Poné el importe del SAC');return;}
   const h=hoy(), fecha=(h>=S.se.meses[0]+'-01'&&h<=S.se.fin)?h:S.se.fin;
-  const obj={fecha,emp,signo:1,monto:Math.round(monto*100)/100,concepto:'SAC '+S.se.nombre+' (aguinaldo)',obs:'50% del mejor mes: '+nombreMes(S.mejor)+' '+plata(S.max)};
+  const obj={fecha,emp,signo:1,monto:Math.round(monto*100)/100,concepto:'SAC '+S.se.nombre+' (aguinaldo)',obs:(Math.abs(monto-S.sac)<0.5?'50% del mejor mes ('+nombreMes(S.mejor)+' '+plata(S.max)+'). ':'')+(S.listado?'Días trabajados por mes → '+S.listado:'')};
   ajustes[S.id]=obj; guardar('ajustes/'+S.id,obj,'SAC sumado a la cuenta de '+empleados[emp].nombre); joCuenta();
 }
 function guardarJornal(){
@@ -4310,7 +4326,7 @@ function exportarBackup(){
     _app:'Empleados - El Mestizo',
     _version:1,
     _fecha:new Date().toISOString(),
-    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef, clientePrecios, ordenes
+    empleados, pagos, labores, ganaderos, ajustes, lotes, preciosLab, gasoil, cobros, tiposLabor, propioPrecios, jornales, jornalRef, clientePrecios, ordenes, sacManual
   };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -4354,14 +4370,14 @@ function confirmarRestaurar(modo){
   const b=backupPendiente;
   if(modo==='reemplazar'){
     // reemplaza SOLO las colecciones presentes en el archivo (no borra las que no trae)
-    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef','clientePrecios','ordenes'].filter(c=>b[c]);
+    const cols=['empleados','pagos','labores','ganaderos','ajustes','lotes','preciosLab','gasoil','cobros','tiposLabor','propioPrecios','jornales','jornalRef','clientePrecios','ordenes','sacManual'].filter(c=>b[c]);
     Promise.all(cols.map(c=>db.ref(c).set(b[c]||{})))
       .then(()=>toast('Datos reemplazados desde el backup'))
       .catch(()=>toast('Error al restaurar'));
   }else{ // combinar: solo IDs que no existen, sin pisar lo actual
     const updates={};
     let agregados=0;
-    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef],['clientePrecios',clientePrecios],['ordenes',ordenes]].forEach(([col,dest])=>{
+    [['empleados',empleados],['pagos',pagos],['labores',labores],['ganaderos',ganaderos],['ajustes',ajustes],['lotes',lotes],['preciosLab',preciosLab],['gasoil',gasoil],['cobros',cobros],['tiposLabor',tiposLabor],['propioPrecios',propioPrecios],['jornales',jornales],['jornalRef',jornalRef],['clientePrecios',clientePrecios],['ordenes',ordenes],['sacManual',sacManual]].forEach(([col,dest])=>{
       Object.entries(b[col]||{}).forEach(([id,val])=>{
         if(!(id in dest)){updates[col+'/'+id]=val;agregados++;}
       });

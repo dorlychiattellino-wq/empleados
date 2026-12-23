@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 20:15</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 20:25</span>
     </div>
   </header>
 
@@ -1825,7 +1825,7 @@ function sacJornal(emp,mes,totalVivo,idEdit,diasVivo){
   // meses anteriores que no están cargados en la app: datos puestos a mano
   const man=sacManual[emp]||{}; se.meses.forEach(m=>{ if(!deApp[m]&&man[m]){porMes[m]=parseFloat(man[m].total)||0; diasMes[m]=parseFloat(man[m].dias)||0;} });
   let mejor='',max=0; se.meses.forEach(m=>{ if(porMes[m]>max){max=porMes[m];mejor=m;} });
-  const listado=se.meses.filter(m=>diasMes[m]||porMes[m]).map(m=>`${nombreMes(m).split(' ')[0]}: ${num2(diasMes[m])} día(s) ${plata(porMes[m])}`).join(' · ');
+  const listado=se.meses.filter(m=>diasMes[m]||porMes[m]).map(m=>`${nombreMes(m).split(' ')[0]}: ${num2(diasMes[m])} día(s)`).join(' · '); // solo días, sin importes
   return {se,porMes,diasMes,deApp,mejor,max,listado,sac:Math.round(max/2*100)/100,id:'sac_'+emp+'_'+se.anio+'s'+se.sem};
 }
 function joCuenta(){

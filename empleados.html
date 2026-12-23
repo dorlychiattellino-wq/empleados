@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 20:25</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 20:35</span>
     </div>
   </header>
 
@@ -1860,7 +1860,7 @@ function joCuenta(){
       ${fila('SAC = 50% del mejor mes',plata(S.sac),'font-size:15px')}
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="font-size:12.5px">Importe a cargar</span><input type="number" step="0.01" id="jo-sac-monto" class="fa-inp" style="width:130px" value="${aj?aj.monto:S.sac}">
         <button class="btn peq jor" style="width:auto;margin:0;padding:7px 12px" onclick="cargarSacJornal()">${aj?'Actualizar SAC en la cuenta':'Sumar SAC a la cuenta'}</button></div>
-      <div class="sub" style="font-size:11.5px;margin-top:5px">${aj?`✅ Ya está sumado a su cuenta: <b>${plata(aj.monto)}</b> (${fechaLinda(aj.fecha)}).${Math.abs(aj.monto-S.sac)>0.5?' <span style="color:var(--rojo);font-weight:700">Ojo: con los jornales de ahora daría '+plata(S.sac)+'.</span>':''} Se quita desde Por trabajador (ajuste).`:'Todavía no está sumado. Al sumarlo aparece en su cuenta y en los PDF como "SAC". Si ingresó a mitad del semestre corresponde proporcional: corregí el importe a mano.'}</div>`
+      <div class="sub" style="font-size:11.5px;margin-top:5px">${aj?`✅ Ya está sumado a su cuenta: <b>${plata(aj.monto)}</b> (${fechaLinda(aj.fecha)}).${Math.abs(aj.monto-S.sac)>0.5?' <span style="color:var(--rojo);font-weight:700">Ojo: con los jornales de ahora daría '+plata(S.sac)+'.</span>':''} Se quita desde Por trabajador (ajuste).`:'Todavía no está sumado. Al sumarlo aparece en su cuenta y en los PDF solo como "SAC", sin detalle de meses ni días (esta tabla es para tu control). Si ingresó a mitad del semestre corresponde proporcional: corregí el importe a mano.'}</div>`
       :'<div class="sub">Todavía no hay jornales en este semestre para calcularlo.</div>'}
     </div>`;
 }
@@ -1875,7 +1875,7 @@ function cargarSacJornal(){
   const idEdit=$('jo-id').value, vivo=Math.round(diasJornal(joDias)*(parseFloat($('jo-precio').value)||0)*100)/100;
   const S=sacJornal(emp,mes,vivo,idEdit,diasJornal(joDias)), monto=parseFloat($('jo-sac-monto').value)||0; if(!monto){toast('Poné el importe del SAC');return;}
   const h=hoy(), fecha=(h>=S.se.meses[0]+'-01'&&h<=S.se.fin)?h:S.se.fin;
-  const obj={fecha,emp,signo:1,monto:Math.round(monto*100)/100,concepto:'SAC '+S.se.nombre+' (aguinaldo)',obs:(Math.abs(monto-S.sac)<0.5?'50% del mejor mes ('+nombreMes(S.mejor)+' '+plata(S.max)+'). ':'')+(S.listado?'Días trabajados por mes → '+S.listado:'')};
+  const obj={fecha,emp,signo:1,monto:Math.round(monto*100)/100,concepto:'SAC '+S.se.nombre+' (aguinaldo)',obs:''}; // sin leyendas: en la cuenta y en los PDF sale solo "SAC"
   ajustes[S.id]=obj; guardar('ajustes/'+S.id,obj,'SAC sumado a la cuenta de '+empleados[emp].nombre); joCuenta();
 }
 function guardarJornal(){

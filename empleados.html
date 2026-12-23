@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v22/12 15:35</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 19:50</span>
     </div>
   </header>
 
@@ -865,7 +865,7 @@
     <input type="hidden" id="jo-id">
     <div class="fila2">
       <div class="campo-form"><label>Mes</label><input type="month" id="jo-mes" onchange="joMesCambio()"></div>
-      <div class="campo-form"><label>Trabajador</label><select id="jo-emp" onchange="joSugerirPrecio()"></select></div>
+      <div class="campo-form"><label>Trabajador</label><select id="jo-emp" onchange="joSugerirPrecio();joPreview()"></select></div>
     </div>
     <div class="fila2">
       <div class="campo-form"><label>$ por día</label><input type="number" id="jo-precio" step="0.01" placeholder="0" oninput="joPreview()"></div>
@@ -885,6 +885,7 @@
       <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase">Total del mes</div>
       <div id="jo-preview" style="margin-top:6px;font-size:14px"></div>
     </div>
+    <div id="jo-cuenta"></div>
     <div class="campo-form"><label>Observaciones</label><textarea id="jo-obs" placeholder="Opcional"></textarea></div>
     <button class="btn jor" onclick="guardarJornal()">Guardar jornales</button>
     <button class="btn-cancelar" onclick="cerrar('modal-jornal')">Cancelar</button>
@@ -1811,6 +1812,55 @@ function joPreview(){
   $('jo-preview').innerHTML=`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>Días a pagar</span><b>${num2(n)}${(medios||dobles)?` <span class="sub">(${det.join(' + ')})</span>`:''}</b></div>
     <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Valor por día</span><b>${plata(p)}</b></div>
     <div style="display:flex;justify-content:space-between;padding:6px 0 0;margin-top:5px;border-top:1px solid var(--gris-cl);font-size:16px"><span><b>Total a cobrar</b></span><b>${plata(n*p)}</b></div>`;
+  joCuenta();
+}
+/* ---- estado de cuenta y SAC del jornalizado, dentro del formulario ---- */
+function semestreDe(mes){ const [a,m]=mes.split('-').map(Number); const s=m<=6?1:2; const meses=[]; for(let i=(s===1?1:7);i<=(s===1?6:12);i++)meses.push(a+'-'+('0'+i).slice(-2)); return {anio:a,sem:s,meses,fin:a+(s===1?'-06-30':'-12-31'),nombre:(s===1?'1°':'2°')+' semestre '+a}; }
+function sacJornal(emp,mes,totalVivo,idEdit){
+  // SAC = 50% del mejor mes del semestre (suma de jornales del trabajador por mes)
+  const se=semestreDe(mes), porMes={}; se.meses.forEach(m=>porMes[m]=0);
+  Object.entries(jornales).forEach(([id,j])=>{ if(j.emp!==emp||porMes[j.mes]===undefined||id===idEdit)return; porMes[j.mes]+=(j.total||0); });
+  if(totalVivo!=null&&porMes[mes]!==undefined)porMes[mes]+=totalVivo;
+  let mejor='',max=0; se.meses.forEach(m=>{ if(porMes[m]>max){max=porMes[m];mejor=m;} });
+  return {se,porMes,mejor,max,sac:Math.round(max/2*100)/100,id:'sac_'+emp+'_'+se.anio+'s'+se.sem};
+}
+function joCuenta(){
+  const box=$('jo-cuenta'); if(!box)return;
+  const emp=$('jo-emp').value, mes=$('jo-mes').value, e=empleados[emp]; if(!emp||!mes||!e){box.innerHTML='';return;}
+  const idEdit=$('jo-id').value, vivo=Math.round(diasJornal(joDias)*(parseFloat($('jo-precio').value)||0)*100)/100;
+  const guardado=idEdit&&jornales[idEdit]&&jornales[idEdit].emp===emp?(jornales[idEdit].total||0):0;
+  const otrosMes=Object.entries(jornales).filter(([id,j])=>j.emp===emp&&j.mes===mes&&id!==idEdit).reduce((a,[,j])=>a+(j.total||0),0);
+  const pagosMes=Object.values(pagos).filter(x=>x.emp===emp&&(x.fecha||'').slice(0,7)===mes).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+  const totPagMes=pagosMes.reduce((a,x)=>a+(x.monto||0),0);
+  const pendMes=vivo+otrosMes-totPagMes;
+  const st=saldoTrabajador(emp), saldoTot=st.saldo-guardado+vivo;
+  const S=sacJornal(emp,mes,vivo,idEdit), aj=ajustes[S.id];
+  const fila=(a,b,est)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;${est||''}"><span>${a}</span><b>${b}</b></div>`;
+  box.innerHTML=`<div class="tarjeta" style="background:#f0f6ee;border-color:var(--campo-claro);font-size:13.5px">
+      <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">Cuenta de ${e.nombre}</div>
+      ${fila('Jornales de '+nombreMes(mes),plata(vivo+otrosMes))}
+      ${fila(`Pagado en ${nombreMes(mes)}${pagosMes.length?' <span class="sub" style="font-size:11px">('+pagosMes.map(x=>fechaLinda(x.fecha).slice(0,5)+' '+plata(x.monto)).join(' · ')+')</span>':''}`,'− '+plata(totPagMes),'color:var(--rojo)')}
+      ${fila('<b>Pendiente de pago del mes</b>',plata(pendMes),'font-size:15.5px;border-top:1px solid var(--gris-cl);margin-top:4px;padding-top:6px;color:'+(pendMes>0.5?'var(--tinta)':'var(--verde-ok)'))}
+      ${fila('Saldo total de su cuenta <span class="sub" style="font-size:11px">(todo lo ganado − todo lo pagado'+(aj?', incluye SAC':'')+')</span>',plata(saldoTot),'margin-top:4px;font-size:12.5px')}
+    </div>
+    <div class="tarjeta" style="background:#fff8e6;border-color:#e6d39a;font-size:13.5px">
+      <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">🎁 Aguinaldo (SAC) · ${S.se.nombre}</div>
+      ${S.max?`${fila('Mejor mes del semestre',nombreMes(S.mejor)+' · '+plata(S.max))}
+      ${fila('SAC = 50% del mejor mes',plata(S.sac),'font-size:15px')}
+      <details style="margin:4px 0"><summary style="cursor:pointer;font-size:12px;color:var(--campo);font-weight:700">Ver los meses del semestre</summary>${S.se.meses.map(m=>fila(nombreMes(m),S.porMes[m]?plata(S.porMes[m]):'—','font-size:12px'+(m===S.mejor?';color:var(--campo)':''))).join('')}</details>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="font-size:12.5px">Importe a cargar</span><input type="number" step="0.01" id="jo-sac-monto" class="fa-inp" style="width:130px" value="${aj?aj.monto:S.sac}">
+        <button class="btn peq jor" style="width:auto;margin:0;padding:7px 12px" onclick="cargarSacJornal()">${aj?'Actualizar SAC en la cuenta':'Sumar SAC a la cuenta'}</button></div>
+      <div class="sub" style="font-size:11.5px;margin-top:5px">${aj?`✅ Ya está sumado a su cuenta: <b>${plata(aj.monto)}</b> (${fechaLinda(aj.fecha)}).${Math.abs(aj.monto-S.sac)>0.5?' <span style="color:var(--rojo);font-weight:700">Ojo: con los jornales de ahora daría '+plata(S.sac)+'.</span>':''} Se quita desde Por trabajador (ajuste).`:'Todavía no está sumado. Al sumarlo aparece en su cuenta y en los PDF como "SAC". Si ingresó a mitad del semestre corresponde proporcional: corregí el importe a mano.'}</div>`
+      :'<div class="sub">Todavía no hay jornales en este semestre para calcularlo.</div>'}
+    </div>`;
+}
+function cargarSacJornal(){
+  const emp=$('jo-emp').value, mes=$('jo-mes').value; if(!emp||!mes)return;
+  const idEdit=$('jo-id').value, vivo=Math.round(diasJornal(joDias)*(parseFloat($('jo-precio').value)||0)*100)/100;
+  const S=sacJornal(emp,mes,vivo,idEdit), monto=parseFloat($('jo-sac-monto').value)||0; if(!monto){toast('Poné el importe del SAC');return;}
+  const h=hoy(), fecha=(h>=S.se.meses[0]+'-01'&&h<=S.se.fin)?h:S.se.fin;
+  const obj={fecha,emp,signo:1,monto:Math.round(monto*100)/100,concepto:'SAC '+S.se.nombre+' (aguinaldo)',obs:'50% del mejor mes: '+nombreMes(S.mejor)+' '+plata(S.max)};
+  ajustes[S.id]=obj; guardar('ajustes/'+S.id,obj,'SAC sumado a la cuenta de '+empleados[emp].nombre); joCuenta();
 }
 function guardarJornal(){
   const mes=$('jo-mes').value, emp=$('jo-emp').value, precioDia=parseFloat($('jo-precio').value)||0;
@@ -2275,6 +2325,7 @@ function renderLabores(){
         <div class="reg-top"><span class="etiqueta et-jor">Jornal</span><span class="reg-titulo">${nombreMes(j.mes)}</span></div>
         <div class="reg-meta">📅 ${e?e.nombre:'—'} · ${num2(j.cantDias||diasJornal(j.dias))} día(s) × ${plata(j.precioDia)}${j.obs?' · 📝 '+j.obs:''}</div>
         <div class="reg-obs">Días: ${detJornal(j)||'—'}</div>
+        <div class="reg-obs" style="font-style:normal">${(()=>{const pg=Object.values(pagos).filter(x=>x.emp===j.emp&&(x.fecha||'').slice(0,7)===j.mes).reduce((a,x)=>a+(x.monto||0),0); const tm=Object.values(jornales).filter(x=>x.emp===j.emp&&x.mes===j.mes).reduce((a,x)=>a+(x.total||0),0); const pe=tm-pg; return `💵 Pagado en el mes: <b>${plata(pg)}</b> · Pendiente: <b style="color:${pe>0.5?'var(--rojo)':'var(--verde-ok)'}">${plata(pe)}</b>`;})()}</div>
         <div class="reg-acc">
           <button class="icono-btn" onclick="abrirModalJornal('${id}')">✏️</button>
           <button class="icono-btn" onclick="borrarJornal('${id}')">🗑️</button>

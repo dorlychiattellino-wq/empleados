@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 20:35</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 22:05</span>
     </div>
   </header>
 
@@ -3308,10 +3308,12 @@ function renderRenglonesOrden(){
       <div class="autobox" style="flex:2"><input id="or-campo-${i}" autocomplete="off" placeholder="Campo" value="${(r.campo||'').replace(/"/g,'&quot;')}" oninput="orRenglones[${i}].campo=this.value;autocompletar(this,'camposOrden')" onfocus="autocompletar(this,'camposOrden')" onblur="setTimeout(()=>{orRenglones[${i}]&&(orRenglones[${i}].campo=this.value)},200)"><div class="sugerencias"></div></div>
       <div class="autobox" style="flex:1.5"><input id="or-cult-${i}" autocomplete="off" placeholder="Cultivo" value="${(r.cultivo||'').replace(/"/g,'&quot;')}" oninput="orRenglones[${i}].cultivo=this.value;autocompletar(this,'cultivos')" onfocus="autocompletar(this,'cultivos')" onblur="setTimeout(()=>{orRenglones[${i}]&&(orRenglones[${i}].cultivo=this.value)},200)"><div class="sugerencias"></div></div>
       <input type="number" step="0.01" placeholder="Has" style="flex:1;min-width:0" value="${r.has||''}" oninput="orRenglones[${i}].has=this.value;orPreview()">
-      ${orRenglones.length>1?`<button class="icono-btn" style="flex:0 0 auto" onclick="orRenglones.splice(${i},1);renderRenglonesOrden();orPreview()" title="Quitar">🗑️</button>`:''}
+      ${orRenglones.length>1?`<button class="icono-btn" style="flex:0 0 auto" onclick="orSync();orRenglones.splice(${i},1);renderRenglonesOrden();orPreview()" title="Quitar">🗑️</button>`:''}
     </div>`).join('');
 }
-function orAgregarRenglon(){ orRenglones.push({campo:'',cultivo:'',has:''}); renderRenglonesOrden(); const el=$('or-campo-'+(orRenglones.length-1)); if(el)setTimeout(()=>el.focus(),50); }
+/* toma lo que está escrito en pantalla (incluye lo elegido de la lista de sugerencias) */
+function orSync(){ orRenglones.forEach((r,i)=>{ const c=$('or-campo-'+i), k=$('or-cult-'+i); if(c)r.campo=c.value; if(k)r.cultivo=k.value; }); }
+function orAgregarRenglon(){ orSync(); orRenglones.push({campo:'',cultivo:'',has:''}); renderRenglonesOrden(); const el=$('or-campo-'+(orRenglones.length-1)); if(el)setTimeout(()=>el.focus(),50); }
 function orPreview(){
   const has=orRenglones.reduce((a,r)=>a+(parseFloat(r.has)||0),0), p=parseFloat($('or-precio').value)||0;
   $('or-preview').innerHTML=`<div style="display:flex;justify-content:space-between"><span>Total de la orden</span><b>${num2(has)} ha${p?' × '+plata(p):''}</b></div>
@@ -3334,6 +3336,7 @@ function abrirModalOrden(id){
   abrir('modal-orden');
 }
 function guardarOrden(seguir){
+  orSync();
   const fecha=$('or-fecha').value, estab=titulo($('or-estab').value);
   if(!fecha){toast('Poné la fecha');return;} if(!estab){toast('Poné el cliente');return;}
   const reng=orRenglones.map(r=>({campo:titulo(r.campo||''),cultivo:normalizarCultivo(r.cultivo||''),has:parseFloat(r.has)||0})).filter(r=>r.has>0);

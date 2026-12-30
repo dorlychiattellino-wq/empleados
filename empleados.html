@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v23/12 22:05</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 20:05</span>
     </div>
   </header>
 
@@ -1828,6 +1828,8 @@ function sacJornal(emp,mes,totalVivo,idEdit,diasVivo){
   const listado=se.meses.filter(m=>diasMes[m]||porMes[m]).map(m=>`${nombreMes(m).split(' ')[0]}: ${num2(diasMes[m])} día(s)`).join(' · '); // solo días, sin importes
   return {se,porMes,diasMes,deApp,mejor,max,listado,sac:Math.round(max/2*100)/100,id:'sac_'+emp+'_'+se.anio+'s'+se.sem};
 }
+/* SAC ya sumado a la cuenta del trabajador que corresponde a ese mes (por la fecha del ajuste) */
+function sacDelMes(emp,mes){ const se=semestreDe(mes), a=ajustes['sac_'+emp+'_'+se.anio+'s'+se.sem]; return (a&&(a.fecha||'').slice(0,7)===mes)?(a.monto||0)*(a.signo===-1?-1:1):0; }
 function joCuenta(){
   const box=$('jo-cuenta'); if(!box)return;
   const emp=$('jo-emp').value, mes=$('jo-mes').value, e=empleados[emp]; if(!emp||!mes||!e){box.innerHTML='';return;}
@@ -1836,15 +1838,16 @@ function joCuenta(){
   const otrosMes=Object.entries(jornales).filter(([id,j])=>j.emp===emp&&j.mes===mes&&id!==idEdit).reduce((a,[,j])=>a+(j.total||0),0);
   const pagosMes=Object.values(pagos).filter(x=>x.emp===emp&&(x.fecha||'').slice(0,7)===mes).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   const totPagMes=pagosMes.reduce((a,x)=>a+(x.monto||0),0);
-  const pendMes=vivo+otrosMes-totPagMes;
+  const sacMes=sacDelMes(emp,mes), pendMes=vivo+otrosMes+sacMes-totPagMes;
   const st=saldoTrabajador(emp), saldoTot=st.saldo-guardado+vivo;
   const S=sacJornal(emp,mes,vivo,idEdit,diasJornal(joDias)), aj=ajustes[S.id];
   const fila=(a,b,est)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;${est||''}"><span>${a}</span><b>${b}</b></div>`;
   box.innerHTML=`<div class="tarjeta" style="background:#f0f6ee;border-color:var(--campo-claro);font-size:13.5px">
       <div style="font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;margin-bottom:4px">Cuenta de ${e.nombre}</div>
       ${fila('Jornales de '+nombreMes(mes),plata(vivo+otrosMes))}
+      ${sacMes?fila('🎁 Aguinaldo (SAC) sumado','+ '+plata(sacMes),'color:var(--tierra)'):''}
       ${fila(`Pagado en ${nombreMes(mes)}${pagosMes.length?' <span class="sub" style="font-size:11px">('+pagosMes.map(x=>fechaLinda(x.fecha).slice(0,5)+' '+plata(x.monto)).join(' · ')+')</span>':''}`,'− '+plata(totPagMes),'color:var(--rojo)')}
-      ${fila('<b>Pendiente de pago del mes</b>',plata(pendMes),'font-size:15.5px;border-top:1px solid var(--gris-cl);margin-top:4px;padding-top:6px;color:'+(pendMes>0.5?'var(--tinta)':'var(--verde-ok)'))}
+      ${fila('<b>Pendiente de pago del mes'+(sacMes?' (con SAC)':'')+'</b>',plata(pendMes),'font-size:15.5px;border-top:1px solid var(--gris-cl);margin-top:4px;padding-top:6px;color:'+(pendMes>0.5?'var(--tinta)':'var(--verde-ok)'))}
       ${fila('Saldo total de su cuenta <span class="sub" style="font-size:11px">(todo lo ganado − todo lo pagado'+(aj?', incluye SAC':'')+')</span>',plata(saldoTot),'margin-top:4px;font-size:12.5px')}
     </div>
     <div class="tarjeta" style="background:#fff8e6;border-color:#e6d39a;font-size:13.5px">
@@ -2341,13 +2344,13 @@ function renderLabores(){
         <div class="reg-top"><span class="etiqueta et-jor">Jornal</span><span class="reg-titulo">${nombreMes(j.mes)}</span></div>
         <div class="reg-meta">📅 ${e?e.nombre:'—'} · ${num2(j.cantDias||diasJornal(j.dias))} día(s) × ${plata(j.precioDia)}${j.obs?' · 📝 '+j.obs:''}</div>
         <div class="reg-obs">Días: ${detJornal(j)||'—'}</div>
-        <div class="reg-obs" style="font-style:normal">${(()=>{const pg=Object.values(pagos).filter(x=>x.emp===j.emp&&(x.fecha||'').slice(0,7)===j.mes).reduce((a,x)=>a+(x.monto||0),0); const tm=Object.values(jornales).filter(x=>x.emp===j.emp&&x.mes===j.mes).reduce((a,x)=>a+(x.total||0),0); const pe=tm-pg; return `💵 Pagado en el mes: <b>${plata(pg)}</b> · Pendiente: <b style="color:${pe>0.5?'var(--rojo)':'var(--verde-ok)'}">${plata(pe)}</b>`;})()}</div>
+        <div class="reg-obs" style="font-style:normal">${(()=>{const pg=Object.values(pagos).filter(x=>x.emp===j.emp&&(x.fecha||'').slice(0,7)===j.mes).reduce((a,x)=>a+(x.monto||0),0); const tm=Object.values(jornales).filter(x=>x.emp===j.emp&&x.mes===j.mes).reduce((a,x)=>a+(x.total||0),0); const sc=sacDelMes(j.emp,j.mes); const pe=tm+sc-pg; return `${sc?`🎁 Aguinaldo (SAC) sumado: <b>${plata(sc)}</b> · Jornales + SAC: <b>${plata(tm+sc)}</b><br>`:''}💵 Pagado en el mes: <b>${plata(pg)}</b> · Pendiente${sc?' (con SAC)':''}: <b style="color:${pe>0.5?'var(--rojo)':'var(--verde-ok)'}">${plata(pe)}</b>`;})()}</div>
         <div class="reg-acc">
           <button class="icono-btn" onclick="abrirModalJornal('${id}')">✏️</button>
           <button class="icono-btn" onclick="borrarJornal('${id}')">🗑️</button>
         </div>
       </div>
-      <div class="reg-monto">${plata(j.total||0)}</div>
+      <div class="reg-monto">${plata(j.total||0)}${sacDelMes(j.emp,j.mes)?`<div style="font-size:11.5px;font-weight:700;color:var(--tierra);margin-top:2px">+ SAC ${plata(sacDelMes(j.emp,j.mes))}</div>`:''}</div>
     </div>`;
   }).join('');
   if(!arr.length&&!gans.length&&!jors.length){cont.innerHTML=vacio('🚜','No hay labores cargadas');return;}

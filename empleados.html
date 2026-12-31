@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 22:10</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 22:35</span>
     </div>
   </header>
 
@@ -3536,7 +3536,7 @@ function calcularPrecios(){
 
 
 /* =================== RESUMEN PARA CLIENTE (PDF) =================== */
-const EMPRESA={nombre:'El Mestizo',titular:'Osvaldo Gustavo Solsona',cuit:'20-22954901-5',iva:'Responsable Inscripto',tel:'+54 9 2655 64-6045',mail:'solsonagustavo@gmail.com',rubro:'Servicios agrícolas'};
+const EMPRESA={nombre:'El Mestizo',titular:'Osvaldo Gustavo Solsona',cuit:'20-22954901-5',iva:'Responsable Inscripto',tel:'+54 9 2355 64-6045',mail:'solsonagustavo@gmail.com',rubro:'Servicios agrícolas'};
 let clPrecios={}, clExcluidos={}, clClienteAct='', clGuardarT=null, clTocados={}; // clTocados: solo se guardan los precios que la usuaria cambió
 function clId(){ return ($('cl-planilla').value+'__'+($('cl-estab').value||'todos')).replace(/[.#$\[\]\/]/g,'_'); }
 function clGuardados(){ const o={}; const c=clientePrecios[clId()]; ((c&&c.lista)||[]).forEach(x=>{ if(x&&x.k!=null)o[x.k]=x.p; }); return o; }

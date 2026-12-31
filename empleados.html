@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 20:05</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 22:10</span>
     </div>
   </header>
 
@@ -1695,6 +1695,7 @@ function abrirModalGan(id){
 }
 function agregarItem(){ editItems.push({desc:'',monto:'',signo:1}); renderItems(); }
 function quitarItem(i){ editItems.splice(i,1); if(!editItems.length)editItems.push({desc:'',monto:'',signo:1}); renderItems(); }
+function moverItem(i,d){ const j=i+d; if(j<0||j>=editItems.length)return; const t=editItems[i]; editItems[i]=editItems[j]; editItems[j]=t; renderItems(); }
 function cambiarItem(i,campo,v){
   if(campo==='monto') editItems[i].monto=v;
   else if(campo==='signo') editItems[i].signo=parseInt(v);
@@ -1715,7 +1716,11 @@ function renderItems(){
         <option value="-1" ${it.signo===-1?'selected':''}>Resta</option>
       </select>
       <input type="number" class="monto-gan" step="0.01" placeholder="0" value="${it.monto}" oninput="cambiarItem(${i},'monto',this.value)">
-      <button class="quitar-item" onclick="quitarItem(${i})" title="Quitar">🗑️</button>
+      <span style="display:inline-flex;gap:2px;align-items:center">
+        <button class="quitar-item" onclick="moverItem(${i},-1)" title="Subir" ${i===0?'disabled style="opacity:.3"':''}>⬆️</button>
+        <button class="quitar-item" onclick="moverItem(${i},1)" title="Bajar" ${i===editItems.length-1?'disabled style="opacity:.3"':''}>⬇️</button>
+        <button class="quitar-item" onclick="quitarItem(${i})" title="Quitar">🗑️</button>
+      </span>
     </div>`).join('');
   previewGan();
 }

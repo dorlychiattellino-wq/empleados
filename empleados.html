@@ -362,7 +362,7 @@
       <div class="conexion offline" id="conexion">
         <span class="punto"></span><span id="conexion-txt">Sin conexión</span>
       </div>
-      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 22:35</span>
+      <span id="app-version" style="font-size:10px;color:rgba(255,255,255,.55);margin-left:8px;align-self:center;white-space:nowrap">v30/12 22:45</span>
     </div>
   </header>
 
@@ -2677,7 +2677,7 @@ function armarHTMLPropio(){
     total+=sub;
     cuerpo+=`<h2>${e}</h2><table><thead><tr><th>Labor</th><th class="der">Cantidad</th><th class="der">Precio unit.</th><th class="der">Valor 100%</th><th class="der">Gasto ${pct}%</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><td colspan="4">Subtotal ${e}</td><td class="der">${plata(sub)}</td></tr></tfoot></table>`;});
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Valorización campos propios</title>
-  <style>*{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif}body{margin:0;padding:30px;color:#1f261c}
+  <style>*{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;padding:30px;color:#1f261c}
   .cab{display:flex;align-items:center;gap:16px;border-bottom:3px solid #2f5d34;padding-bottom:12px;margin-bottom:10px}.cab img{height:60px}.cab h1{margin:0;font-size:26px;color:#1a2e1a}
   .cab .sub{margin:2px 0 0;font-size:12.5px;color:#2f5d34;font-family:Arial,sans-serif;font-weight:bold;text-transform:uppercase}
   .cli{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#f3f5ee;border-radius:10px;padding:10px 14px;margin:12px 0;font-family:Arial,sans-serif;font-size:12.5px}
@@ -3695,7 +3695,7 @@ function armarHTMLCliente(){
   const saldo=total-totOrd-(o.conPagos?totCob:0);
   const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Resumen de cuenta — ${o.cliente}</title>
   <style>
-    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif}
+    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{margin:0;padding:30px;color:#1f261c}
     .cab{display:flex;align-items:center;gap:16px;border-bottom:3px solid #2f5d34;padding-bottom:12px;margin-bottom:10px}
     .cab img{height:66px}
@@ -3842,7 +3842,7 @@ function armarHTMLResumen(per){
 
   const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Resumen ${titulo}</title>
   <style>
-    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif}
+    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{margin:0;padding:32px;color:#1f261c}
     .cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid #2f5d34;padding-bottom:14px;margin-bottom:8px}
     .cab img{height:60px}
@@ -3918,7 +3918,7 @@ function armarHTMLPeriodo(per){
   const periodoTxt=per.esMes?per.etiqueta:`${d?fechaLinda(d):'inicio'} al ${h?fechaLinda(h):fechaLinda(hoy())}`;
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Liquidación ${per.etiqueta} — ${nombre}</title>
   <style>
-    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif}
+    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{margin:0;padding:32px;color:#1f261c}
     .cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid #2f5d34;padding-bottom:14px;margin-bottom:8px}
     .cab img{height:60px}.cab h1{margin:0;font-size:26px;color:#1a2e1a}
@@ -4008,7 +4008,7 @@ function armarHTMLGan(id){
 
   const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Liquidación ${nombreMes(g.mes)} — ${nombre}</title>
   <style>
-    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif}
+    *{box-sizing:border-box;font-family:Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{margin:0;padding:32px;color:#1f261c}
     .cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid #2f5d34;padding-bottom:14px;margin-bottom:8px}
     .cab img{height:60px}
